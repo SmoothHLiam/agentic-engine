@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Runtime test</title>
+<script type="importmap">
+{ "imports": { "three": "https://smoothhliam.github.io/agentic-engine/runtime/1/three.js", "agentic-engine": "https://smoothhliam.github.io/agentic-engine/runtime/1/agentic-engine.js" } }
+</script>
+<style>body { margin: 0; background: #000 } #hud { position: absolute; top: 12px; left: 12px; color: #fff; font: 16px system-ui }</style>
+</head>
+<body>
+<div id="hud">Hits: <span id="hits">0</span></div>
+<script type="text/ae-scene">
+<scene name="Test">
+  <settings skybox="procedural" toneMapping="aces" fog="linear" fogStart="30" fogEnd="120"/>
+  <assets>
+    <material name="Ground" map="Checks" tiling="4 4" smoothness="0.1"/>
+    <material name="Gold" color="#FFC24A" metallic="1" smoothness="0.85"/>
+    <material name="Neon" color="#101010" emission="#26E0FF" emissionIntensity="4"/>
+    <material name="Toon" shader="toon" color="#E4572E"/>
+    <material name="Glass" color="#CFE8FF" transmission="1" smoothness="0.95"/>
+    <texture name="Checks" pattern="checker" colorA="#6F7A85" colorB="#59636D" count="8"/>
+    <physicMaterial name="Bouncy" bounciness="0.8" bounceCombine="maximum"/>
+    <audio name="Hit" synth="thud"/>
+    <animation name="Bob" length="2">
+      <curve property="position.y" keys="0: 3; 1: 4; 2: 3"/>
+      <curve path="Tip" property="rotation" keys="0: 0 0 0; 2: 0 360 0" ease="linear"/>
+    </animation>
+    <prefab name="Crate">
+      <object name="Crate" tag="Crate">
+        <MeshFilter mesh="roundedCube" radius="0.08"/>
+        <MeshRenderer material="Toon"/>
+        <BoxCollider/>
+        <Rigidbody mass="2"/>
+      </object>
+    </prefab>
+  </assets>
+
+  <object name="Main Camera" tag="MainCamera" position="0 4 12" rotation="-14 0 0">
+    <Camera fieldOfView="55"/>
+    <AudioListener/>
+    <PostProcessing bloom="0.6" vignette="0.3"/>
+  </object>
+  <object name="Sun" rotation="-50 35 0"><Light type="directional" color="#FFF1D6" intensity="1" shadows="soft"/></object>
+  <object name="Floor" static="true"><MeshFilter mesh="plane"/><MeshRenderer material="Ground"/><MeshCollider/></object>
+
+  <object name="Ball" position="-3 5 0">
+    <MeshFilter mesh="sphere"/><MeshRenderer material="Gold"/><SphereCollider material="Bouncy"/><Rigidbody/>
+    <HitCounter label="ball"/>
+  </object>
+  <object name="Spawner" position="2 6 0"><Spawner cratePrefab="Crate" count="4" target="Ball"/></object>
+  <object name="Bobber" position="0 3 -2">
+    <MeshFilter mesh="torus"/><MeshRenderer material="Neon"/><Animation clip="Bob"/>
+    <object name="Tip" position="0 0.6 0" scale="0.3"><MeshFilter mesh="cone"/><MeshRenderer material="Neon"/></object>
+  </object>
+  <object name="Zone" position="-3 0.5 0"><BoxCollider isTrigger="true" size="2 1 2"/><ZoneWatcher/></object>
+  <object name="Walker" position="4 1.2 3"><MeshFilter mesh="capsule"/><MeshRenderer material="Glass"/><CharacterController/><Walk speed="2"/></object>
+  <object name="Smoke" position="-5 0 -3"><ParticleSystem startLifetime="1..2" startSize="0.4..0.8" startColor="#FFFFFF88" rateOverTime="30" shapeRadius="0.2" startSpeed="1..2" sizeOverLifetime="0: 0.3; 1: 1" colorOverLifetime="0: #FFFFFF; 1: #FFFFFF00"/></object>
+  <object name="Label" position="0 5.6 -2"><TextMesh text="HELLO" fontSize="0.8" color="#FFE08A" billboard="true"/></object>
+  <object name="Bulb" position="5 2 -2"><Light type="point" color="#FF7A3D" intensity="3" range="8" shadows="soft"/></object>
+  <object name="Door" position="6 1 0"><MeshFilter mesh="cube"/><MeshRenderer/><BoxCollider/><Rigidbody useGravity="false"/><HingeJoint anchor="-0.5 0 0" motorSpeed="90" motorForce="50"/></object>
+</scene>
+</script>
+<script type="module">
+import { Behaviour, register, Time, Vector3, Physics, Random, Rigidbody } from 'agentic-engine';
+
+window.T = { log: [] };
+
+register(class HitCounter extends Behaviour {
+  label = '';
+  hits = 0;
+  awake() { T.log.push('awake'); }
+  start() { T.log.push('start ' + this.label); }
+  onCollisionEnter(c) {
+    this.hits++;
+    T.lastHit = { with: c.gameObject.name, contacts: c.contacts.length, normalY: c.contacts[0]?.normal.y, speed: c.relativeVelocity.length() };
+    document.getElementById('hits').textContent = this.hits;
+  }
+});
+
+register(class Spawner extends Behaviour {
+  cratePrefab = null;
+  target = null;
+  count = 1;
+  *spawn() {
+    for (let i = 0; i < this.count; i++) {
+      const c = this.instantiate(this.cratePrefab, new Vector3(2 + Random.range(-0.3, 0.3), 5 + i * 1.5, 0));
+      c.getComponent(Rigidbody).addForce({ x: 0, y: -1, z: 0 }, 'impulse');
+      yield 0.1;
+    }
+    T.spawned = this.findObjectsWithTag('Crate').length;
+  }
+  start() { T.targetName = this.target?.name; this.startCoroutine(this.spawn()); }
+});
+
+register(class ZoneWatcher extends Behaviour {
+  onTriggerEnter(other) { T.zone = other.gameObject.name; }
+});
+
+register(class Walk extends Behaviour {
+  speed = 1;
+  controller = null;
+  start() { this.controller = this.getComponent('CharacterController'); }
+  update() {
+    this.controller.simpleMove(new Vector3(0, 0, -this.speed));
+    T.grounded = this.controller.isGrounded;
+    T.walkerZ = this.transform.position.z;
+    T.walkerY = this.transform.position.y;
+    const hit = Physics.raycast(this.transform.worldPosition, { x: 0, y: -1, z: 0 }, 5, { ignore: this.gameObject });
+    T.ray = hit && { name: hit.gameObject.name, d: hit.distance };
+  }
+});
+</script>
+</body>
+</html>

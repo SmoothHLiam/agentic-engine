@@ -1,0 +1,44 @@
+{
+  "name": "agentic-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A Unity-style editor and runtime for 3D scenes that live in HTML files.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch --serve",
+    "check": "tsc --noEmit",
+    "test": "node --test \"tests/unit/*.test.ts\"",
+    "test:e2e": "node --test \"tests/e2e/*.test.mjs\""
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-html": "6.4.12",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-json": "6.0.2",
+    "@codemirror/lang-xml": "6.1.0",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.4",
+    "@dimforge/rapier3d-compat": "0.19.3",
+    "@fontsource/roboto-mono": "5.3.1",
+    "@lezer/common": "1.5.7",
+    "@lezer/highlight": "1.2.5",
+    "acorn": "8.19.2",
+    "codemirror": "6.0.2",
+    "fflate": "0.8.4",
+    "inter-ui": "3.19.3",
+    "preact": "11.3.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}
