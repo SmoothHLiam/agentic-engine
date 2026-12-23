@@ -81,7 +81,9 @@ From a script, `this.gameObject` and `this.transform` are the object it sits on.
 - `getComponent(Rigidbody)` or `getComponent('Lantern')`, `getComponentInChildren`, `getComponentsInChildren`, `getComponentInParent`, `addComponent('Rotator', { speed: 90 })`.
 - `this.find('Player')`, `this.findWithTag('Player')`, `this.findObjectsOfType('Coin')`.
 
-Component properties are set with plain values: `light.intensity = 3`, `light.color = '#FF8800'`, `renderer.material = 'Lit'` (a material's name), `text.text = 'Hi'`. `renderer.material.color.set('#f00')` changes this object's own copy.
+Component properties are set with plain values: `light.intensity = 3`, `light.color = '#FF8800'`, `renderer.material = 'Lit'` (a material's name), `text.text = 'Hi'`.
+
+Read back, `renderer.material` is a three.js material, and this object's own copy of it, so changing it affects nothing else. A flickering lantern: `this.getComponent('MeshRenderer').material.emissiveIntensity = 1.5 + Math.random()`. Its other names differ from the scene's too: `color.set('#f00')`, `emissive.set('#f80')` for `emission`, `roughness` for 1 minus `smoothness`, `metalness`, `opacity`. `renderer.sharedMaterial` is the one that every object with that material uses.
 
 ## Creating and destroying
 

@@ -6936,10 +6936,10 @@ function fieldsOf(cls, src, comments) {
     }
     const min = attr(/\[\s*Min\(\s*([-\d.]+)/i);
     if (min) f.min = Number(min[1]);
-    const tip = attr(/\[\s*Tooltip\(\s*["'`]([^"'`]*)/i);
-    f.tooltip = tip?.[1] ?? text.replace(/\[[^\]]*\]/g, "").replace(/@type\s*\{[^}]*\}/g, "").replace(/^\s*\*+/gm, "").trim().split("\n")[0]?.trim() ?? "";
-    const header = attr(/\[\s*Header\(\s*["'`]([^"'`]*)/i);
-    if (header) f.header = header[1];
+    const said = (name2) => attr(new RegExp(`\\[\\s*${name2}\\(\\s*(["'\`])((?:\\\\.|(?!\\1)[^\\n])*)`, "i"))?.[2].replace(/\\(.)/g, "$1");
+    f.tooltip = said("Tooltip") ?? text.replace(/\[[^\]]*\]/g, "").replace(/@type\s*\{[^}]*\}/g, "").replace(/^\s*\*+/gm, "").trim().split("\n")[0]?.trim() ?? "";
+    const header = said("Header");
+    if (header) f.header = header;
     if (attr(/\[\s*Space\b/i)) f.space = true;
     if (attr(/\[\s*(Multiline|TextArea)/i)) f.type = "text";
     const en = attr(/@enum\s+(.+)/) ?? attr(/\[\s*Enum\(([^)]*)\)/i);
@@ -7314,9 +7314,10 @@ var has = (f) => {
 };
 var fix = has("--fix");
 var json = has("--json");
-if (has("--help") || !args.length) {
+var help = has("--help");
+if (help || !args.length) {
   console.log("node validate.mjs <page.html> [more pages] [--fix] [--json]\n\n--fix   corrects misspelled names and values where the answer is clear\n--json  prints the findings as JSON");
-  process.exit(args.length ? 0 : 1);
+  process.exit(help ? 0 : 1);
 }
 var failed = false;
 for (const file of args) {

@@ -451,7 +451,9 @@ export class PhysicsWorld {
         if (t) { o.setNextKinematicTranslation(t.p); o.setNextKinematicRotation(t.q); }
       } else { const l = o.linvel(); b.lastVel.set(l.x, l.y, l.z); }
     }
-    for (const c of this.colliders) if (!c.gameObject.isStatic) this.syncStatic(c);
+    // Static things aren't expected to move, so they are only checked now and then.
+    const all = this.steps % 20 === 0;
+    for (const c of this.colliders) if (all || !c.gameObject.isStatic) this.syncStatic(c);
     this.w.timestep = dt;
     this.w.step(this.queue);
     this.steps++;

@@ -11,10 +11,13 @@ When the person moves something or changes a colour, the editor changes the numb
 | `tree.position.set(3, 0, 1)` | those numbers |
 | `const box = new THREE.Mesh(…)` and no position | adds `box.position.set(…)` below it |
 | `addTree(3, 1)` and inside it `tree.position.set(x, 0, z)` | that call: `addTree(4.5, 1)` |
+| `const cabin = createCabin();` and nothing that turns it | adds `cabin.rotation.y = …` below it |
+| `addTree(3, 1);` where `addTree` returns the tree | names it: `const tree1 = addTree(3, 1);`, then adds the line |
+| `scene.add(createLamp());` | splits it: `const lamp = createLamp();`, the new line, `scene.add(lamp);` |
 | `for (const [x, z] of ROCKS)` over a list of numbers | that entry in the list |
 | a loop with maths, such as `Math.cos(i) * 8` | nothing in the code fits one object, so it goes into the saved-edits block |
 
-So code that is easy to edit gives each hand-placed thing its own line, its own call or its own entry in a list, with plain numbers, and stores it in a variable with a meaningful name. The Hierarchy takes its names from `object.name`, then from variable names, then from function names (`createCabin` shows as "Cabin").
+So code that is easy to edit gives each hand-placed thing its own line, its own call or its own entry in a list, with plain numbers, and stores it in a variable with a meaningful name. Helper functions should return what they make. Deleting, copying, and changing one part of something that a helper makes many times always go into the block. The Hierarchy takes its names from `object.name`, then from variable names, then from function names (`createCabin` shows as "Cabin").
 
 Values that the code sets on every frame can't be changed from the editor. It tells the person which line sets them.
 
@@ -40,10 +43,10 @@ A key is a place in the scene: `3.0:Mesh` is the first child of the scene's four
 These are the person's changes, so keep the block when you edit the page. If they ask you to clean it up or fold it into the code:
 
 1. Work out which object each key means. Counting `scene.add` calls in order usually does it, and `at` confirms it.
-2. Make the code produce the new value: turn a formula loop into a list, or add a special case with its own line.
+2. Make the code produce the new value, in a place the editor can change next time: turn a formula loop into a list with an entry for each object, or give the object its own line or call. Keep five decimals or more when you write out what a formula gave.
 3. Remove that entry. When nothing is left, remove both script tags and the comment above them.
-4. Check with `look.mjs` before and after. The two pictures should match.
+4. Check with `node scripts/look.mjs page.html --same before.html`, where `before.html` is a copy from before you started. It compares every object, wherever the camera points, and holds time still so that animation doesn't get in the way.
 
 ## Converting to an engine page
 
-Do this only when asked, because it is a rewrite. It is worth it when the person wants prefabs, physics, components and scripts they can set up in the Inspector. Turn hand-placed objects into `<object>` tags with names, helper functions into prefabs, constants at the top of the file into script fields, and the animation loop into `update()` methods. Compare pictures of both versions.
+Do this only when asked, because it is a rewrite. It is worth it when the person wants prefabs, physics, components and scripts they can set up in the Inspector. Turn hand-placed objects into `<object>` tags with names, helper functions into prefabs, constants at the top of the file into script fields, and the animation loop into `update()` methods. `look.mjs --objects` on both versions shows whether everything arrived in the right place.

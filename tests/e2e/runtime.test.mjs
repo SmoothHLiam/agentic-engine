@@ -34,4 +34,10 @@ test('the runtime plays a full scene', async (t) => {
   assert.ok(r.particles > 5);
   assert.ok(Math.abs(r.door) > 5, 'the motor turned the door');
   assert.ok(r.bobY >= 2.99 && r.bobY <= 4.01);
+  // Something marked static can still be moved, by a script or in the editor while playing.
+  const hit = () => page.evaluate(async () => { const { Engine, Physics } = await import('agentic-engine'); const h = Physics.raycastAll({ x: 4.5, y: 6, z: 4.5 }, { x: 0, y: -1, z: 0 }, 20).find((x) => x.gameObject.name === 'Floor'); return [Engine.current.world.find('Floor').isStatic, h && (+h.point.y.toFixed(2) || 0)]; });
+  assert.deepEqual(await hit(), [true, 0]);
+  await page.evaluate(async () => { const { Engine } = await import('agentic-engine'); Engine.current.world.find('Floor').transform.position.y = -1.5; });
+  await page.waitForTimeout(1200);
+  assert.deepEqual(await hit(), [true, -1.5]);
 });

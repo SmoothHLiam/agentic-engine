@@ -15,11 +15,11 @@ One HTML file is the whole project. The scene is markup, the behaviour is JavaSc
 
 ## Steps
 
-The scripts are in this skill's folder and need only Node.
+The scripts are in this skill's folder and need only Node. `--help` lists what each can do, so there is no need to read them.
 
 1. Copy `assets/template.html` and write the scene. Keep its import map as it is.
 2. `node scripts/validate.mjs page.html` finds misspelled names, missing assets and parts that don't work together. Fix every error. `--fix` corrects the obvious ones.
-3. `node scripts/look.mjs page.html shot.png` opens the page in a headless Chrome, saves a picture and prints console errors. Look at the picture. For a game, hold keys too: `--keys "d:1.5,space:0.2"`. A page that validates can still have the camera inside a wall, so don't skip this.
+3. `node scripts/look.mjs page.html shot.png` opens the page in a headless Chrome, saves a picture and prints console errors. Look at the picture. For a game, play it too: `--keys "d:1.5,space:0.2"` holds keys for that many seconds of the game's own time, and stays quick on a machine without a graphics card. A page that validates can still have the camera inside a wall, so don't skip this. `--objects` lists everything drawn, with positions, sizes and colours, when a picture isn't exact enough.
 4. Open it for the person (see the end).
 
 ## An engine page
@@ -109,21 +109,21 @@ These matter more than usual, because someone will open the scene and expect to 
 
 ## Making it look good
 
-Default shapes on a grey floor look unfinished however good the game is. A few choices do most of the work: a palette of four to eight colours chosen for the subject; one shadow-casting sun plus a tinted ambient; fog in the horizon's colour so edges fade; and `<PostProcessing bloom="0.4" vignette="0.3"/>` on the camera. Go beyond cubes with `roundedCube`, `lathe` (vases, lamps, trees), `extrude` (an SVG path) and `tube` (wires, neon), and build things from several parts. Give actions a response: a sound from `<audio synth="…">`, a burst from a ParticleSystem, a little squash. A game also needs a way to restart, and on-screen buttons for phones.
+Default shapes on a grey floor look unfinished however good the game is. A few choices do most of the work: a palette of four to eight colours chosen for the subject; one shadow-casting sun plus a tinted ambient; fog in the horizon's colour so edges fade; and `<PostProcessing bloom="0.4" vignette="0.3"/>` on the camera. Go beyond cubes with `roundedCube`, `lathe` (vases, lamps, trees), `extrude` (an SVG path) and `tube` (wires, neon), and build things from several parts. For something that glows, such as a lantern, use a dark `color` with a bright `emission` in the same hue and `emissionIntensity` around 1.8 (a pale `color` washes out to cream), and put a point light of intensity 2 to 3 and range 5 to 6 inside it. Give actions a response: a sound from `<audio synth="…">`, a burst from a ParticleSystem, a little squash. A game also needs a way to restart, and on-screen buttons for phones.
 
 ## Changing a page the person has edited
 
 They may have spent an hour placing things. Rewriting the file, or "cleaning it up", throws that away.
 
-- Read the file again first. Your memory of it is out of date.
+- Read the file again first, because your memory of it is out of date, and keep a copy to compare with.
 - Change only what was asked, with small edits. Leave positions, values, names and order alone, including ones that look odd.
 - If a change needs something moved or renamed that they placed, say so.
-- Validate and look again afterwards.
+- Validate and look again afterwards. `node scripts/look.mjs page.html --same before.html` lists every object that is now drawn differently, which should be only what they asked for.
 
 ## Opening it for the person
 
 - **On their computer** (Claude Code in a terminal or the desktop app): run `node scripts/open.mjs page.html` in the background and give them the address it prints. Their browser opens by itself. Saving in the editor writes the file, and changes you make to the file show up in the editor while it is open. Give it a folder instead when the page uses other files.
-- **When your machine isn't theirs** (Claude Code on the web, a remote server): they can't reach that address. Send them the file, and point them to https://smoothhliam.github.io/agentic-engine/, where they can drop it in. If the file is in a public repository, `https://smoothhliam.github.io/agentic-engine/?src=<raw address of the file>` opens it directly.
+- **When your machine isn't theirs** (Claude Code on the web, a remote server): they can't reach that address. Give them the file instead, as an attachment if you can send one or else by its full path, and point them to https://smoothhliam.github.io/agentic-engine/, where they can drop it in. If the file is in a public repository, `https://smoothhliam.github.io/agentic-engine/?src=<raw address of the file>` opens it directly.
 
 Exporting is in the editor under File > Build Settings: the HTML itself, a standalone HTML that works offline, a ZIP for web hosts, or a .glb for Unity and Blender.
 

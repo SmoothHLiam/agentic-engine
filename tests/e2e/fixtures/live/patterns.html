@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Patterns</title>
+<style>body { margin: 0; overflow: hidden; }</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+
+// The different ways pages build things, in one place.
+const { scene, camera, renderer } = setup();
+function setup() {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#d8e2ea');
+  const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 100);
+  camera.position.set(0, 9, 16);
+  camera.lookAt(0, 0, 0);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  document.body.appendChild(renderer.domElement);
+  return { scene, camera, renderer };
+}
+scene.add(new THREE.HemisphereLight(0xffffff, 0x887766, 2));
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x7f9a6a })));
+
+const paint = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
+const block = (w, h, d, color) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), paint(color));
+
+// Returned by a function, and added where it is made.
+function createLamp(x, z = 0) {
+  const group = new THREE.Group();
+  const post = block(0.15, 2, 0.15, 0x333333);
+  post.position.y = 1;
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.25), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
+  bulb.position.y = 2.1;
+  group.add(post, bulb);
+  group.position.set(x, 0, z);
+  return group;
+}
+scene.add(createLamp(-5)); // by the gate
+scene.add(createLamp(5, 1))
+
+// A class that holds its model.
+class Cart {
+  constructor(color) {
+    this.speed = 0;
+    this.mesh = block(1.6, 0.6, 0.9, color);
+    this.mesh.position.y = 0.6;
+    this.wheels = [-0.5, 0.5].map((x) => { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 1, 16), paint(0x222222)); w.rotation.x = Math.PI / 2; w.position.set(x, -0.3, 0); this.mesh.add(w); return w; });
+    scene.add(this.mesh);
+  }
+}
+const red = new Cart(0xb8402e), blue = new Cart(0x2f5da8);
+blue.mesh.position.x = 3;
+new Cart(0x4c8a4c);
+
+// A class that is its model.
+class Gate extends THREE.Group {
+  constructor(width) {
+    super();
+    for (const side of [-1, 1]) { const p = block(0.3, 2.4, 0.3, 0x8a5a34); p.position.set(side * width / 2, 1.2, 0); this.add(p); }
+    const beam = block(width + 0.6, 0.25, 0.35, 0x8a5a34);
+    beam.position.y = 2.5;
+    this.add(beam);
+  }
+}
+const gate = new Gate(3);
+gate.position.z = -6;
+scene.add(gate);
+
+// Several things handed back at once, copies, and one kind of thing made in several ways.
+function createWell() { const base = block(1.4, 0.8, 1.4, 0x8d8d92), roof = block(1.8, 0.1, 1.8, 0x7a3b2a); roof.position.y = 2; base.position.y = 0.4; base.add(roof); return { base, roof, deep: true }; }
+const well = createWell();
+scene.add(well.base);
+const crate = block(0.8, 0.8, 0.8, 0xa97b4a);
+crate.position.set(-3, 0.4, 3);
+scene.add(crate);
+scene.add(crate.clone());
+const pile = crate.clone();
+pile.position.set(-3, 1.2, 3);
+scene.add(pile);
+const stones = [{ at: [2, 0.2, 5], r: 0.4 }, { at: [3.2, 0.15, 5.4], r: 0.3 }];
+stones.forEach(({ at, r }) => { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(r), paint(0x9a9a9a)); s.position.set(...at); scene.add(s); });
+for (let i = 0; i < 5; i++) { const f = block(0.1, 0.8, 0.1, 0xffffff); f.position.set(i - 2, 0.4, 7); scene.add(f); }
+
+// Values that are nudged after they were set, and one that keeps turning.
+const stool = block(0.5, 0.5, 0.5, 0x6b4a32);
+stool.position.set(-6, 0, 4);
+stool.position.y += 0.25;
+scene.add(stool);
+const sign = block(1, 0.6, 0.1, 0xd9c08a);
+sign.position.set(1, 1, 4).multiplyScalar(1.5);
+sign.material.color.offsetHSL(0.1, 0, 0.05);
+scene.add(sign);
+const vane = block(1.2, 0.1, 0.1, 0x555555);
+vane.position.set(-6, 3, -4);
+scene.add(vane);
+
+function animate() {
+  vane.rotation.y += 0.01;
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>

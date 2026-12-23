@@ -16,6 +16,8 @@ export class Batch {
   private of(path: string) { let l = this.paths.get(path); if (!l) this.paths.set(path, (l = [])); return l; }
   /** Statements this change is splitting off, and where lines about them go. */
   readonly split = new Map<Site, number>();
+  /** Places this change gives a name. */
+  readonly named = new Set<Site>();
   get empty(): boolean { return !this.paths.size; }
   replace(p: Place, text: string, value: Arg['value']): void {
     const l = this.of(p.path), a = p.arg, insert = a.short ? `${a.short}: ${text}` : text, same = l.find((x) => x.edit.from === a.from && x.edit.to === a.to);
@@ -35,7 +37,7 @@ export class Batch {
       apply(path, real);
       for (const x of l) x.done?.(at.get(x.edit)!);
     }
-    this.paths.clear(); this.split.clear();
+    this.paths.clear(); this.split.clear(); this.named.clear();
   }
 }
 
@@ -82,6 +84,10 @@ export interface PropWrite {
   after?: string;
 }
 export interface VecWrite { w: Writes; born?: Ref; got?: Got; called?: string; /** ".position" */ member: string; now: number[]; next: number[]; text(v: number, old: string): string; value(v: number): number; scale?: boolean; /** Extra code for a new line, such as updating a light's target. */ after?: string }
+/** One number out of a list, or out of `new Vector3(…)`, wherever it was written. */
+const item = (a: Arg | undefined, i: number): Arg | undefined => a?.fields?.[i] ?? (a?.bind && { from: a.from, to: a.from, constant: false, bind: { ...a.bind, key: [...a.bind.key, i] } });
+/** The Tree in `createTree`. */
+export const MAKER = /^(?:make|create|build|add|spawn|generate|gen|new|init|setup|place|draw|load|get)(?=[A-Z_])_?(.+)$/;
 export type Outcome = { ok: true; ref?: Ref; writes?: Writes } | { driven: Site } | null;
 
 const AXES = ['x', 'y', 'z'] as const;
@@ -139,10 +145,15 @@ export class Source {
     for (const [r, path] of [...(got ?? []), ...(born ? [[born, ''] as [Ref, string]] : [])]) {
       const s = this.site(r);
       if (!s || !this.once(s) || !s.canInsert || this.perFrame.has(s.id)) continue;
-      const kept = !s.given || b.split.has(s) || this.text(s.path).startsWith(`const ${s.given} = `, s.start), name = s.target ? (kept ? s.target : '') : this.christen(b, s, called);
+      const name = s.target ? (b.named.has(s) || this.holds(s) ? s.target : '') : this.christen(b, s, path ? s.name.replace(MAKER, '$1') : called);
       if (name) return { after: s, object: name + path };
     }
     return null;
+  }
+  /** The code still says what `s.target` claims. An undo may just have taken a name away. */
+  private holds(s: Site): boolean {
+    const t = this.text(s.path);
+    return s.kind === 'set' || s.kind === 'call' ? t.startsWith(s.target, s.from) : new RegExp(`(?:^|[^\\w$.])${s.target.replace(/[$.]/g, '\\$&')}\\s*=[\\s(]*$`).test(t.slice(s.start, s.from));
   }
   /** Of the lines that set something, those that ran after the object was handed over, or null if it never was. */
   private since(got: Got | undefined, refs: Ref[]): Ref[] | null { const g = got?.find(([r]) => { const s = this.site(r); return s && this.once(s) && s.canInsert && (s.target || s.unnamed); })?.[0]; return g ? refs.filter((r) => !r[2].some(([s, n]) => s === g[0] && n === g[1])) : null; }
@@ -164,12 +175,12 @@ export class Source {
       b.insert(s.path, s.to, ';', (at) => each((x) => { x.to = at; x.end = at + 1; }));
       b.swap(s.path, s.to, s.end, `\n${s.indent}${before.replace(/\(\s*$/, '')}(${name});`);
     }
-    each((x) => { x.target = x.given = name; delete x.unnamed; });
+    each((x) => { x.target = name; delete x.unnamed; b.named.add(x); });
     return name;
   }
 
   /** A line can be added after this one, naming the object it is about. */
-  private canFollow(s: Site | null, target: string): s is Site { return !!s && this.once(s) && s.canInsert && !!target && !this.perFrame.has(s.id); }
+  private canFollow(s: Site | null, target: string): s is Site { return !!s && this.once(s) && s.canInsert && !!target && !this.perFrame.has(s.id) && (!s.target || this.holds(s)); }
 
   /** Adds `object.member = value` or `object.method(args)` as a line of its own, and remembers it. */
   line(b: Batch, after: Site, object: string, member: string, args: string[], values: any[], extra = ''): Ref {
@@ -257,7 +268,7 @@ export class Source {
     if (!changed.length) return { ok: true };
     if (!free.length) return { driven: drivers[0]! };
     const val = (i: number) => o.value(o.next[i]), outside = !!this.since(o.got, []);
-    const place = (i: number): Place | null => { const r = refs[i], s = this.site(r); if (!r || !s) return null; const a = s.kind === 'set' || s.name === `set${'XYZ'[i]}` ? s.args[0] : s.name === 'set' && s.args.length >= 3 ? s.args[i] : undefined; return this.find(a, r, o.value(o.now[i]), false, outside); };
+    const place = (i: number): Place | null => { const r = refs[i], s = this.site(r); if (!r || !s) return null; const a = s.kind === 'set' || s.name === `set${'XYZ'[i]}` ? s.args[0] : s.name === 'set' && s.args.length >= 3 ? s.args[i] : s.name === 'copy' || s.name === 'fromArray' ? item(s.args[0], i) : undefined; return this.find(a, r, o.value(o.now[i]), false, outside); };
     // One number for all three sides.
     const all = this.site(o.w?.['*']);
     if (o.scale && all?.name === 'setScalar' && !refs.some((r) => r !== o.w!['*']) && Math.abs(o.next[0] - o.next[1]) < 1e-6 && Math.abs(o.next[1] - o.next[2]) < 1e-6) { const p = this.find(all.args[0], o.w!['*'], o.value(o.now[0]), false, outside); if (p) { b.replace(p, o.text(o.next[0], this.read(p.path, p.arg)), val(0)); return { ok: true }; } }
@@ -283,7 +294,7 @@ export class Source {
     const last = used.reduce((x, y) => (y.end > x.end ? y : x)), object = last.target;
     if (used.some((s) => s.fn !== last.fn || s.path !== last.path) || !this.canFollow(last, object)) return null;
     const writes: Writes = { ...o.w }, expr = last.name === 'lookAt' || /^(rotate|translate)/.test(last.name) ? object + o.member : object;
-    if (o.w!['*'] || lost.length > 1) { const r = this.line(b, last, expr, 'set', [0, 1, 2].map((i) => o.text(o.next[i], '')), [0, 1, 2].map(val), o.after?.replace('$', object.replace(o.member, ''))); return { ok: true, writes: { '*': r } }; }
+    if (lost.length > 1) { const r = this.line(b, last, expr, 'set', [0, 1, 2].map((i) => o.text(o.next[i], '')), [0, 1, 2].map(val), o.after?.replace('$', object.replace(o.member, ''))); return { ok: true, writes: { '*': r } }; }
     fill();
     for (const i of lost) writes[AXES[i]] = this.line(b, last, expr, `${AXES[i]} =`, [o.text(o.next[i], '')], [val(i)]);
     return { ok: true, writes };

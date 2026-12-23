@@ -25,7 +25,7 @@ export function installCapture(mode: 'play' | 'preview', post: Post, clock: Cloc
   let nextId = 1;
   const idOf = (o: any): string => { let i = ids.get(o); if (!i) { i = 'x' + nextId++; ids.set(o, i); } return i; };
 
-  const { api, born, got, counts, perFrame, looks, controls, state, w } = createRecorder();
+  const { api, born, got, counts, perFrame, looks, controls, state, w, strays } = createRecorder();
   if (mode === 'preview') (window as any).__ae = api;
 
   // ---- finding the scene and the camera
@@ -55,7 +55,9 @@ export function installCapture(mode: 'play' | 'preview', post: Post, clock: Cloc
     window.requestAnimationFrame = (f) => next((t) => { state.inFrame = true; try { f(t); } finally { state.inFrame = false; } });
     clock.later(() => { if (!started) post({ t: 'waiting' }); }, 5000);
   }
-  const remember = () => { const add = (o: any) => { if (!base.has(o)) base.set(o, euler(o)); }; if (cam) add(cam); main.traverse(add); };
+  /** Parts that code we don't follow had changed by the first frame. */
+  const strayed = new Map<any, string[]>();
+  const remember = () => { const check = (o: any) => { if (!strayed.has(o)) strayed.set(o, strays(o)); }, add = (o: any) => { if (base.has(o)) return; base.set(o, euler(o)); check(o); for (const m of [].concat(o.material ?? [])) check(m); }; if (cam) add(cam); main.traverse(add); };
 
   /** The first frame is about to be drawn: this is the scene as the code set it up. */
   function first(): void {
@@ -135,14 +137,14 @@ export function installCapture(mode: 'play' | 'preview', post: Post, clock: Cloc
       for (const k of MAPS) if (m[k]?.isTexture) v[k] = texture(m[k]);
       if (m.normalScale) v.normalScale = m.normalScale.toArray();
       if (m.isShaderMaterial) { v.vertexShader = m.vertexShader; v.fragmentShader = m.fragmentShader; v.raw = !!m.isRawShaderMaterial; v.defines = { ...m.defines }; v.glsl = m.glslVersion; v.uniforms = {}; v.uw = {}; for (const [k, u] of Object.entries<any>(m.uniforms ?? {})) { v.uniforms[k] = uniform(u?.value); const x = w(u), y = w(u?.value); if (x || y) v.uw[k] = { ...x, ...y }; } }
-      v.site = born.get(m); v.w = w(m); v.cw = {};
+      v.site = born.get(m); v.stray = strayed.get(m); v.w = w(m); v.cw = {};
       for (const k of COLS) if (m[k]?.isColor) { const x = w(m[k]), b = born.get(m[k]); if (x || b) v.cw[k] = { ...x, born: b }; }
       if (once(m, JSON.stringify(v))) mats[i] = v;
       return i;
     };
     const visit = (o: any, p: string | null): void => {
       const i = idOf(o), rw = w(o.rotation) ?? w(o.quaternion);
-      const n: any = { i, p, k: keyOf(o), dk: docKeyOf(o), at: startOf(o), t: o.type, n: o.name, v: o.visible, pose: base.get(o) ?? euler(o), order: o.rotation.order, auto: o.matrixAutoUpdate, m: o.matrixAutoUpdate ? undefined : o.matrix.toArray(), site: born.get(o), got: got.get(o), w: { position: w(o.position), rotation: rw, scale: w(o.scale), self: w(o) }, cs: !!o.castShadow, rs: !!o.receiveShadow, ro: o.renderOrder, fc: o.frustumCulled };
+      const n: any = { i, p, k: keyOf(o), dk: docKeyOf(o), at: startOf(o), t: o.type, n: o.name, v: o.visible, pose: base.get(o) ?? euler(o), order: o.rotation.order, auto: o.matrixAutoUpdate, m: o.matrixAutoUpdate ? undefined : o.matrix.toArray(), site: born.get(o), got: got.get(o), stray: strayed.get(o), w: { position: w(o.position), rotation: rw, scale: w(o.scale), self: w(o) }, cs: !!o.castShadow, rs: !!o.receiveShadow, ro: o.renderOrder, fc: o.frustumCulled };
       if (looks.has(o) && rw?.['*'] && !rw.x && !rw.y && !rw.z) n.look = looks.get(o);
       const ctl = o === cam || o.isCamera ? controls.find((c) => c.object === o) : null;
       if (ctl) { n.look = ctl.target.toArray(); n.controls = { site: born.get(ctl), w: w(ctl.target) }; }

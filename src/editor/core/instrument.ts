@@ -46,8 +46,6 @@ export interface Site extends Span {
   fn: string;
   /** What this makes has no name: it is a whole statement, or all that an `add()` statement adds. */
   unnamed?: 'statement' | 'added';
-  /** The name the editor gave it. */
-  given?: string;
   /** `a.x = b.x = 1`: changing one value would change both. */
   chained?: boolean;
 }
@@ -77,7 +75,7 @@ export class Tracks {
   }
 }
 
-const SETTERS = new Set(['set', 'setScalar', 'setX', 'setY', 'setZ', 'setHex', 'setRGB', 'setHSL', 'setStyle', 'copy', 'rotateX', 'rotateY', 'rotateZ', 'translateX', 'translateY', 'translateZ', 'lookAt', 'setFromAxisAngle', 'setFromEuler', 'setFromSphericalCoords', 'setClearColor']);
+const SETTERS = new Set(['set', 'setScalar', 'setX', 'setY', 'setZ', 'setHex', 'setRGB', 'setHSL', 'setStyle', 'copy', 'rotateX', 'rotateY', 'rotateZ', 'translateX', 'translateY', 'translateZ', 'lookAt', 'setFromAxisAngle', 'setFromEuler', 'setFromSphericalCoords', 'setFromSpherical', 'setFromMatrixPosition', 'setFromUnitVectors', 'setFromRotationMatrix', 'setFromQuaternion', 'setFromVector3', 'setColorName', 'fromArray', 'setClearColor']);
 const PROPS = new Set(['x', 'y', 'z', 'position', 'rotation', 'scale', 'color', 'emissive', 'specular', 'intensity', 'visible', 'name', 'castShadow', 'receiveShadow', 'renderOrder', 'frustumCulled', 'roughness', 'metalness', 'opacity', 'emissiveIntensity', 'shininess', 'clearcoat', 'clearcoatRoughness', 'transmission', 'thickness', 'ior', 'size', 'fov', 'near', 'far', 'distance', 'angle', 'penumbra', 'decay', 'density', 'wireframe', 'transparent', 'side', 'flatShading', 'depthWrite', 'fog', 'groundColor', 'background', 'toneMappingExposure', 'value']);
 const PLAIN = new Set(['Map', 'Set', 'WeakMap', 'WeakSet', 'Date', 'Promise', 'Error', 'TypeError', 'URL', 'URLSearchParams', 'RegExp', 'Array', 'Object', 'Image', 'Audio', 'AudioContext', 'Event', 'CustomEvent', 'KeyboardEvent', 'Worker', 'Blob', 'File', 'FileReader', 'AbortController', 'ResizeObserver', 'MutationObserver', 'IntersectionObserver', 'Proxy', 'TextDecoder', 'TextEncoder', 'Float32Array', 'Float64Array', 'Uint8Array', 'Uint8ClampedArray', 'Uint16Array', 'Uint32Array', 'Int8Array', 'Int16Array', 'Int32Array', 'ArrayBuffer', 'DataView', 'Intl', 'Function', 'XMLHttpRequest', 'WebSocket', 'Response', 'Request', 'Headers', 'FormData', 'Path2D', 'OffscreenCanvas', 'ImageData', 'DOMMatrix', 'Notification']);
 
@@ -152,7 +150,9 @@ export function instrumentCode(src: string, off: number, path: string, module: b
   // ---- places
   const make = (kind: Site['kind'], n: any, name: string, args: any[], open: number, target: string, c: Ctx): Site => {
     const st = c.stmt, spread = args.findIndex((a) => a.type === 'SpreadElement');
-    const s: Site = { id: t.sites.length, kind, path, from: n.start + off, to: n.end + off, name, args: (spread < 0 ? args : args.slice(0, spread)).map((a) => arg(a, c.scope)), open: open + off, target, start: (st?.start ?? n.start) + off, end: (st?.end ?? n.end) + off, canInsert: !!st, indent: indentAt(st?.start ?? n.start), fn: c.fn };
+    // `set(...at)`: each number is an item of `at`.
+    const all = kind === 'call' && spread === 0 && args.length === 1 ? bindOf(args[0].argument, c.scope) : null, parts = all && [0, 1, 2].map((i): Arg => ({ from: args[0].start + off, to: args[0].start + off, constant: false, bind: { ...all, key: [...all.key, i] } }));
+    const s: Site = { id: t.sites.length, kind, path, from: n.start + off, to: n.end + off, name, args: parts ?? (spread < 0 ? args : args.slice(0, spread)).map((a) => arg(a, c.scope)), open: open + off, target, start: (st?.start ?? n.start) + off, end: (st?.end ?? n.end) + off, canInsert: !!st, indent: indentAt(st?.start ?? n.start), fn: c.fn };
     if (!target && (kind === 'new' || kind === 'use') && st?.type === 'ExpressionStatement') {
       const e = st.expression;
       if (e === n) s.unnamed = 'statement';
@@ -216,6 +216,13 @@ export function instrumentCode(src: string, off: number, path: string, module: b
           ins(n.start, `__ae.w(${s.id},`); visit(l.object, plain);
           swap(l.object.end, n.right.start, `,${JSON.stringify(l.property.name)},`);
           visit(n.right, chain ? { ...c, target: '=' } : plain); ins(n.end, ')');
+          return;
+        }
+        if (l.type === 'MemberExpression' && !l.computed && !l.optional && /^[-+*/]=$/.test(n.operator) && PROPS.has(l.property.name) && simple(l.object)) {
+          const s = make('set', n, l.property.name, [], n.right.start, text(l.object), c);
+          ins(n.start, `__ae.a(${s.id},`);
+          swap(l.object.end, n.right.start, `,${JSON.stringify(l.property.name)},${text(l)} ${n.operator[0]} (`);
+          visit(n.right, plain); ins(n.end, '))');
           return;
         }
         if (l.type === 'MemberExpression') { visit(l.object, plain); if (l.computed) visit(l.property, plain); }

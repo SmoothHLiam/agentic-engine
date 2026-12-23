@@ -9,7 +9,7 @@ import { isAdded } from '../../bridge/keys.ts';
 import { applyEdits, getAttr, lineCol, parseHtml, type HtmlTag, type TextEdit } from '../../shared/markup.ts';
 import { fmt, nicify, type PropDef, type Rgba } from '../../shared/values.ts';
 import { instrumentCode, instrumentPage, Tracks, type Site } from './instrument.ts';
-import { Batch, colourText, radians, Source, type PropWrite, type Writes } from './patch.ts';
+import { Batch, colourText, MAKER, radians, Source, type PropWrite, type Writes } from './patch.ts';
 import { Mirror } from './mirror.ts';
 import type { Change } from './project.ts';
 import { asset } from './page.ts';
@@ -24,7 +24,7 @@ interface LProp extends PropDef {
   /** The Inspector's value as the page wants it. */
   page?(v: any): any;
   /** Where the code may decide it. Asked for each time, because edits move things. */
-  code?(): Partial<Omit<PropWrite, 'text'>>;
+  code?(): Partial<Omit<PropWrite, 'text'>> | undefined;
   /** The value as code. */
   say?(v: any, old: string): string;
   /** Called when a new line of code took over. */
@@ -32,7 +32,6 @@ interface LProp extends PropDef {
 }
 
 const GENERIC = /^(this|m|g|o|b|s|c|t|p|q|a|e|k|n|x|l|d|r|h|w|f|obj|object|mesh|group|grp|root|container|holder|wrapper|result|res|out|ret|clone|copy|item|el|node|instance|inst|model|tmp|temp|part|piece|child|_)\d*$/i;
-const MAKER = /^(?:make|create|build|add|spawn|generate|gen|new|init|setup|place|draw|load|get)(?=[A-Z_])_?(.+)$/;
 const ARGS: Record<string, string[]> = {
   AmbientLight: ['color', 'intensity'], DirectionalLight: ['color', 'intensity'], HemisphereLight: ['color', 'groundColor', 'intensity'], PointLight: ['color', 'intensity', 'distance', 'decay'], SpotLight: ['color', 'intensity', 'distance', 'angle', 'penumbra', 'decay'], RectAreaLight: ['color', 'intensity', 'width', 'height'],
   PerspectiveCamera: ['fov', 'aspect', 'near', 'far'], OrthographicCamera: ['left', 'right', 'top', 'bottom', 'near', 'far'],
@@ -219,7 +218,7 @@ export class LiveBackend implements Backend {
     if (r.light) {
       const l = r.light, list = ARGS[r.t] ?? [], at = (k: string) => { const i = list.indexOf(k); return i < 0 ? undefined : i; }, k = m.view.legacy ? Math.PI : 1;
       const read = (x: string) => round(x === 'intensity' ? o.intensity / k : o[x] ?? 0), fill = () => list.map((x) => (x === 'color' ? colourText(m.hex(o.color.toArray())) : x === 'groundColor' ? colourText(m.hex(o.groundColor.toArray())) : String(read(x))));
-      const col = (name: string, label: string, held: 'cw' | 'gw'): LProp => ({ name, label, type: 'color', default: rgba(0xffffff), path: name, read: () => rgba(m.hex(o[name].toArray())), page: (c) => css(hexRgba(c)), code: () => ({ wrote: l[held]?.['*'] ?? self[name], born: site, arg: mine ? at(name) : undefined, fill: [], prop: `${name}.set()`, colour: true }), remember: (x) => { l[held] = { '*': x }; } });
+      const col = (name: string, label: string, held: 'cw' | 'gw'): LProp => ({ name, label, type: 'color', default: rgba(0xffffff), path: name, read: () => rgba(m.hex(o[name].toArray())), page: (c) => css(hexRgba(c)), code: () => (r.stray?.includes(name) ? undefined : { wrote: l[held]?.['*'] ?? self[name], born: site, arg: mine ? at(name) : undefined, fill: [], prop: `${name}.set()`, colour: true }), remember: (x) => { l[held] = { '*': x }; } });
       const type = { DirectionalLight: 'directional', PointLight: 'point', SpotLight: 'spot', HemisphereLight: 'hemisphere', RectAreaLight: 'area' }[r.t as string] ?? 'ambient';
       const props: LProp[] = [col('color', l.ground ? 'Sky Color' : 'Color', 'cw')];
       if (l.ground) props.push(col('groundColor', 'Ground Color', 'gw'));
@@ -254,7 +253,7 @@ export class LiveBackend implements Backend {
   private materialProps(o: any, i: any, slot: number, v: Shown): LProp[] {
     const many = Array.isArray(o.material), mat = () => (many ? o.material[slot] : o.material), m = v.mirror, w = (i.w ??= {}), cw = (i.cw ??= {}), base = many ? `material.${slot}` : 'material';
     const at = (k: string, d: Partial<LProp>): LProp => ({ name: k, type: 'number', default: 0, path: `${base}.${k}`, read: () => mat()[k], code: () => ({ wrote: w[k], born: i.site, option: k, prop: k }), remember: (x) => { w[k] = x; }, ...d });
-    const col = (k: string): LProp => ({ name: k, type: 'color', default: rgba(0xffffff), path: `${base}.${k}`, read: () => rgba(m.hex(mat()[k].toArray())), page: (c) => css(hexRgba(c)), code: () => ({ wrote: cw[k]?.['*'] ?? w[k], born: i.site, option: k, prop: `${k}.set()`, colour: true }), remember: (x) => { cw[k] = { '*': x }; } });
+    const col = (k: string): LProp => ({ name: k, type: 'color', default: rgba(0xffffff), path: `${base}.${k}`, read: () => rgba(m.hex(mat()[k].toArray())), page: (c) => css(hexRgba(c)), code: () => (i.stray?.includes(k) ? undefined : { wrote: cw[k]?.['*'] ?? w[k], born: i.site, option: k, prop: `${k}.set()`, colour: true }), remember: (x) => { cw[k] = { '*': x }; } });
     if (i.uniforms) return Object.entries<any>(i.uniforms).filter(([, u]) => u.v !== null && ['n', 'c', 'v'].includes(u.t)).map(([k, u]): LProp => {
       const x = i.uw?.[k], val = () => mat().uniforms[k].value, code = (colour = false) => () => ({ wrote: x?.value ?? x?.['*'], born: i.site, option: `uniforms.${k}.value`, prop: '', via: '', colour }), all = { name: k, path: `${base}.uniforms.${k}`, default: 0, section: 'Uniforms' };
       return u.t === 'c' ? { ...all, type: 'color', read: () => rgba(m.hex(val().toArray())), page: (c) => css(hexRgba(c)), code: code(true) } : u.t === 'v' ? { ...all, type: u.v.length === 2 ? 'vector2' : 'vector3', read: () => val().toArray().slice(0, 3) } : { ...all, type: typeof u.v === 'boolean' ? 'boolean' : 'number', read: val, code: code() };
@@ -356,7 +355,8 @@ export class LiveBackend implements Backend {
   /** Undo and redo show at once; the page is then read again in the background, to be sure. */
   restore(s: State | undefined): void {
     if (!s) return;
-    if (s.gen === this.gen) {
+    if (s.gen !== this.gen) this.busy = 'The page is reloading. Try again in a moment.';
+    else {
       const list: any[] = [];
       for (const k of new Set([...this.vals.keys(), ...s.vals.keys()])) {
         const cur = this.vals.get(k), next = s.vals.get(k) ?? { v: this.orig.get(k), own: cur!.own };
@@ -439,7 +439,8 @@ export class LiveBackend implements Backend {
     if (next.every((v, i) => Math.abs(v - now[i]) < 1e-7)) return;
     const page = k === 'rotation' ? next.map((v) => v * RAD) : next, old = k === 'rotation' ? now.map((v) => v * RAD) : now;
     if (!this.playing) {
-      const kept = this.saved(n)?.[k] !== undefined || isAdded(r.k) || !r.auto;
+      // Code we don't follow changed it after the lines we know of, so only the saved edits come late enough.
+      const kept = this.saved(n)?.[k] !== undefined || isAdded(r.k) || !r.auto || r.stray?.includes(k);
       const out = kept ? null : src.vec(b, { w, born: r.site, got: r.got, called: n.name, member: '.' + k, now, next, scale: k === 'scale', value: (v) => (k === 'rotation' ? v * RAD : v), text: (v, x) => (k === 'rotation' ? radians(v, x) : fmt(v, 3)) });
       if (out && 'ok' in out) { if (out.writes) { r.w[k] = out.writes; if (k === 'rotation') delete r.look; } } else this.save(n, k, page.map((v) => round(v)));
     }

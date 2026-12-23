@@ -92,7 +92,7 @@ test('names an object that the code adds without naming it', () => {
 test('finds objects inside what a helper or class hands back', () => {
   const p = page(`out.m = [];\nclass Car { constructor(x) { this.speed = 1; this.body = new THREE.Mesh(); this.body.position.x = x; out.m.push(this.body); } }\nconst createGate = () => { const group = new THREE.Group(); out.m.push(group); return { group, open: false }; };\nconst car = new Car(1); new Car(5);\nconst gate = createGate(), gate2 = createGate();`);
   p.vec(p.out.m[0], 'rotation', [0, 0, 90]); p.vec(p.out.m[1], 'position', [5, 1, 0], 'Body'); p.vec(p.out.m[3], 'position', [0, 0, 7]);
-  assert.match(p.text, /const car = new Car\(1\); car\.body\.rotation\.z = Math\.PI \/ 2; const body1 = new Car\(5\);\nbody1\.body\.position\.y = 1;/);
+  assert.match(p.text, /const car = new Car\(1\); car\.body\.rotation\.z = Math\.PI \/ 2; const car1 = new Car\(5\);\ncar1\.body\.position\.y = 1;/);
   assert.match(p.text, /const gate = createGate\(\), gate2 = createGate\(\);\ngate2\.group\.position\.set\(0, 0, 7\);/);
   assert.deepEqual(p.again().m.map((m: any) => m.position.toArray()), [[1, 0, 0], [5, 1, 0], [0, 0, 0], [0, 0, 7]]);
 });
@@ -122,7 +122,7 @@ test('what runs after the call has the last word', () => {
   const p = page(`out.t = [];\nfunction addTree(x) { const t = new THREE.Group(); t.position.set(x, 0, Math.min(1, 2)); out.t.push(t); return t; }\nconst a = addTree(1), b = addTree(2);\na.position.y = out.t.length * 0.5;\naddTree(3);`);
   p.vec(p.out.t[0], 'position', [1, 4, 6]);
   assert.deepEqual(p.again().t.map((t: any) => t.position.toArray()), [[1, 4, 6], [2, 0, 1], [3, 0, 1]]);
-  assert.match(p.text, /a\.position\.y = out\.t\.length \* 0\.5;\na\.position\.set\(1, 4, 6\);/);
+  assert.match(p.text, /b = addTree\(2\);\na\.position\.y = 4;\na\.position\.z = 6;\naddTree\(3\);/);
 });
 
 test('follows nested helpers and object parameters', () => {
@@ -141,6 +141,32 @@ test('changes one entry of a list of positions', () => {
   p.vec(p.out.r[4], 'position', [5, 8, 0]);
   assert.match(p.text, /\{ x: 5, y: 8, c: 0x00ff00 \}/);
   assert.deepEqual(p.again().r.map((r: any) => r.position.x), [1, 3.25, 5, 1, 5]);
+});
+
+test('finds the numbers behind set(...list), copy() and fromArray()', () => {
+  const p = page(`out.m = [];\nconst add = (pos, turn) => { const m = new THREE.Mesh(); m.position.set(...pos); m.rotation.fromArray(turn); out.m.push(m); };\nadd([1, 2, 3], [0, 0.5, 0]);\nfor (const { at, big } of [{ at: new THREE.Vector3(4, 5, 6), big: [1, 1, 1] }, { at: new THREE.Vector3(7, 8, 9), big: [2, 2, 2] }]) { const m = new THREE.Mesh(); m.position.copy(at); m.scale.set(...big); out.m.push(m); }\nconst one = new THREE.Mesh(); one.position.copy(new THREE.Vector3(1, 0, 1)); out.m.push(one);`), [a, , c, one] = p.out.m;
+  p.vec(a, 'position', [1, 2.5, 4]); p.vec(a, 'rotation', [0, 90, 0]); p.vec(c, 'position', [7, 0, 9]); p.vec(c, 'scale', [2, 3, 2]); p.vec(one, 'position', [1, 0, 2]);
+  assert.match(p.text, /add\(\[1, 2\.5, 4\], \[0, Math\.PI \/ 2, 0\]\);/);
+  assert.match(p.text, /\{ at: new THREE\.Vector3\(4, 5, 6\), big: \[1, 1, 1\] \}, \{ at: new THREE\.Vector3\(7, 0, 9\), big: \[2, 3, 2\] \}/);
+  assert.match(p.text, /one\.position\.copy\(new THREE\.Vector3\(1, 0, 2\)\);/);
+  assert.deepEqual(p.again().m.map((m: any) => [...m.position.toArray(), m.scale.y, +m.rotation.y.toFixed(3)]), [[1, 2.5, 4, 1, 1.571], [4, 5, 6, 1, 0], [7, 0, 9, 3, 0], [1, 0, 2, 1, 0]]);
+});
+
+test('puts the new value after lines that add to the old one, but not after an animation', () => {
+  const p = page(`const m = new THREE.Mesh(), spin = new THREE.Mesh(), light = new THREE.PointLight(0xffffff, 2);\nm.position.set(1, 0, 2);\nm.position.y += 0.5;\nlight.intensity *= 3;\nspin.rotation.y = 1;\nconst animate = () => { spin.rotation.y += 0.01; };\nout.frame = animate; out.a = [m, spin, light];\nanimate();`), [m, spin, light] = p.out.a;
+  p.rec.state.inFrame = true; p.out.frame(); p.rec.state.inFrame = false;
+  assert.deepEqual([m.position.y, light.intensity, +spin.rotation.y.toFixed(3)], [0.5, 6, 1.02], 'the instrumented code does the same sums');
+  p.vec(m, 'position', [1, 4, 2]); p.vec(m, 'position', [3, 4, 2]);
+  assert.match(p.text, /m\.position\.set\(3, 0, 2\);\nm\.position\.y \+= 0\.5;\nm\.position\.y = 4;/);
+  p.run((b) => p.src.prop(b, { wrote: p.rec.w(light)!.intensity, born: p.rec.born.get(light), arg: 1, prop: 'intensity', now: 6, value: 5, text: () => '5' }));
+  assert.match(p.text, /light\.intensity \*= 3;\nlight\.intensity = 5;/);
+  assert.equal(p.rec.w(spin.rotation)!.y[0], p.src.tracks.sites.find((s) => s.target === 'spin.rotation' && s.args.length)!.id, 'the starting angle is still the one to change');
+  const [a, , c] = p.again().a; assert.deepEqual([a.position.toArray(), c.intensity], [[3, 4, 2], 5]);
+});
+
+test('notices values that code it does not follow has changed', () => {
+  const p = page(`const mk = () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ color: 0x336699 }));\nout.a = [mk(), mk(), mk(), mk()];\nconst [a, b, c, d] = out.a;\na.position.set(1, 1, 1).multiplyScalar(2);\nb.applyMatrix4(new THREE.Matrix4().makeRotationY(1));\nb.material.color.offsetHSL(0.2, 0, 0);\nc.position.x = 3; c.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 1); c.lookAt(0, 0, 5); c.material.color.setHSL(0.1, 0.5, 0.5); c.scale.setScalar(2);\nd.position.setX(4); d.translateY(2); d.rotation.set(0, 1, 0); d.position.z += 2;`), s = p.out.a.map((o: any) => [p.rec.strays(o), p.rec.strays(o.material)]);
+  assert.deepEqual(s, [[['position'], []], [['rotation'], ['color']], [[], []], [[], []]]);
 });
 
 test('never trusts a parameter the function changes', () => {

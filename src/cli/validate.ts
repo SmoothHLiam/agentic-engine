@@ -7,7 +7,8 @@ import { validatePage } from '../shared/validate.ts';
 
 const args = process.argv.slice(2), has = (f: string) => { const i = args.indexOf(f); if (i < 0) return false; args.splice(i, 1); return true; };
 const fix = has('--fix'), json = has('--json');
-if (has('--help') || !args.length) { console.log('node validate.mjs <page.html> [more pages] [--fix] [--json]\n\n--fix   corrects misspelled names and values where the answer is clear\n--json  prints the findings as JSON'); process.exit(args.length ? 0 : 1); }
+const help = has('--help');
+if (help || !args.length) { console.log('node validate.mjs <page.html> [more pages] [--fix] [--json]\n\n--fix   corrects misspelled names and values where the answer is clear\n--json  prints the findings as JSON'); process.exit(help ? 0 : 1); }
 
 let failed = false;
 for (const file of args) {

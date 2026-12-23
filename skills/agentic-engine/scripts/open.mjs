@@ -68,12 +68,14 @@ const clients = new Set(), send = (m) => { for (const c of clients) c.write(`dat
 const body = (req) => new Promise((ok, no) => { const a = []; let n = 0; req.on('data', (c) => { n += c.length; if (n > 80e6) { no(new Error('Too large')); req.destroy(); } else a.push(c); }); req.on('end', () => ok(Buffer.concat(a).toString('utf8'))); req.on('error', no); });
 
 const server = createServer(async (req, res) => {
-  const say = (code, text, type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(text); };
+  const say = (code, text, type = 'text/plain; charset=utf-8', more = {}) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...more }); res.end(text); };
   try {
-    // Only this computer's own browser tab may talk to this server.
     if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? '')) return say(403, 'Wrong host');
-    if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return say(403, 'Wrong origin');
     const u = new URL(req.url, 'http://localhost'), p = decodeURIComponent(u.pathname).slice(1);
+    // Only the editor's own tab may reach the project. Other sites can't, and neither can the page being
+    // previewed, which runs in a sandboxed frame. That frame loads the engine from here, so anyone may read that.
+    const from = req.headers['sec-fetch-site'], own = (!req.headers.origin || req.headers.origin === `http://${req.headers.host}`) && (!from || from === 'same-origin' || from === 'none');
+    if (!own && (p.startsWith('__') || req.method !== 'GET')) return say(403, 'Only the editor may do that');
     if (p === '__project/files') { const list = scan(); return say(200, JSON.stringify({ name: single ? path.basename(main).replace(/\.html?$/i, '') : path.basename(root), main: slash(path.relative(root, main)), files: list.map((k) => { const b = readFileSync(path.join(root, k)); files.set(k, statSync(path.join(root, k)).mtimeMs); return TEXT.test(k) ? { path: k, text: b.toString('utf8') } : { path: k, base64: b.toString('base64') }; }) }), 'application/json'); }
     if (p === '__project/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write(': open\n\n'); clients.add(res); req.on('close', () => clients.delete(res)); return; }
     if (p === '__project/file' && req.method === 'PUT') {
@@ -87,7 +89,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return say(405, 'Not allowed');
     const b = await site(p || 'index.html');
-    return b ? say(200, b, TYPES[(p || 'index.html').split('.').pop()] ?? 'application/octet-stream') : say(404, 'Not found');
+    return b ? say(200, b, TYPES[(p || 'index.html').split('.').pop()] ?? 'application/octet-stream', { 'Access-Control-Allow-Origin': '*' }) : say(404, 'Not found');
   } catch (e) { say(500, String(e?.message ?? e)); }
 });
 

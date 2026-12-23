@@ -18,6 +18,9 @@ describe('samples', { concurrency: 2 }, () => {
     await page.goto(`${server.url}?sample=${s.file}`);
     await page.waitForFunction(() => window.ed?.backend && (ed.backend.ready ?? true) && ed.view, null, { timeout: 30000 });
     assert.deepEqual(await page.evaluate(() => ed.logs.filter((l) => l.level !== 'log').map((l) => l.text)), [], 'nothing to complain about');
+    // Drawing the Scene view must not lose the sky's light or the fog.
+    const air = await page.evaluate(async () => { for (let i = 0; i < 3; i++) { ed.view.dirty = true; await new Promise((r) => setTimeout(r, 120)); } const s = ed.backend.scene, w = ed.native?.world; return w && [!!s.fog, w.settings.fog !== 'none', w.settings.ambientMode === 'skybox' ? !!s.environment : true]; });
+    if (air) assert.deepEqual([air[0], air[2]], [air[1], true], 'the Scene view keeps the light and fog');
     await page.click('[aria-label="Play"]'); await page.waitForTimeout(5000);
     assert.deepEqual(await page.evaluate(() => [ed.play, ed.logs.filter((l) => l.level === 'error').map((l) => l.text)]), ['playing', []]);
     await page.click('[aria-label="Stop"]'); await page.waitForTimeout(200);

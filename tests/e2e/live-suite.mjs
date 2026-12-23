@@ -59,7 +59,10 @@ export const roundTrip = (file) => test(`opens, edits and round-trips ${file}`, 
   await move(await id('Rock (1)'), { position: [-2, 0.175, 3.5] });
   assert.match(await text(), /const ROCKS = \[\[3, 4, 0\.5\], \[-2, 3\.5, 0\.35\], \[5, 1, 0\.7\]\];/);
   await move(await id('Cabin'), { rotation: [0, 45, 0], position: [1, 0, 0] });
-  assert.match(await text(), /const cabin = createCabin\(\);\ncabin\.|cabin\.rotation\.set\(0, Math\.PI \/ 4, 0\)/);
+  assert.match(await text(), /const cabin = createCabin\(\);\ncabin\.position\.set\(1, 0, 0\);\ncabin\.rotation\.y = Math\.PI \/ 4;\nscene\.add\(cabin\);/, 'next to the call that made it');
+  // The helper turns no tree, so this one gets a name and a line.
+  await move(await id('Tree'), { rotation: [0, 30, 0] });
+  assert.match(await text(), /\/\/ Trees[^]*\nconst tree1 = addTree\(-6, -3\);\ntree1\.rotation\.y = Math\.PI \/ 6;\naddTree\(7\.25/);
   await set(await id('Walls'), 'Material', 'color', { r: 1, g: 0, b: 0, a: 1 });
   assert.match(await text(), /new THREE\.BoxGeometry\(4, 2\.5, 3\), mat\(0xff0000\)\)/);
   await set(await id('Ground'), 'Material', 'roughness', 0.4);

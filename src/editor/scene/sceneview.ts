@@ -232,10 +232,11 @@ export class SceneView {
     r.setViewport(0, 0, this.w, this.h);
     if (!b) { r.setClearColor(0x282828, 1); r.clear(); this.p.begin(this.cam, this.w, this.h, dpr); return; }
     const scene = b.scene, native = b instanceof NativeBackend ? b : null, world = native?.world;
-    const keep = { bg: scene.background, fog: scene.fog, env: scene.environment, tm: r.toneMapping };
     scene.updateMatrixWorld();
     if (world) { world.updateEnvironment(r); world.updateShadows(this.cam); world.sky.mesh.visible = this.fx && world.settings.skybox !== 'none' && this.shading !== 'wireframe' && !this.ortho; }
     else (b as any).prepare?.(r);
+    // The sky's light and the fog have just been made, if they weren't there yet. What follows is only for this view.
+    const keep = { bg: scene.background, fog: scene.fog, env: scene.environment };
     if (!this.fx) { scene.fog = null; if (!world) scene.background = null; }
     if (!world?.sky.mesh.visible && !(scene.background && this.fx && !world)) scene.background = new THREE.Color(this.shading === 'wireframe' ? 0x1e1e1e : 0x474747);
     if (this.ortho && world) scene.fog = null;

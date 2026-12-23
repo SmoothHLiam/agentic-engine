@@ -49,3 +49,23 @@ test('typed code reloads the scene', async () => {
   assert.equal(await page.evaluate(() => ed.backend.blocked), null);
   await page.close();
 });
+
+test('undo, then edit again before the page has reloaded', async () => {
+  const { page, log, id, text } = await open('modern.html'), before = await text(), tree = await id('Tree');
+  const turn = (y) => page.evaluate(([i, y]) => ed.backend.setTransforms([{ id: i, rotation: [0, y, 0] }]), [tree, y]), same = async (why) => assert.deepEqual(clean(await shown(page)), clean(await runAlone(await text())), why);
+  await turn(30);
+  assert.match(await text(), /const tree1 = addTree\(-6, -3\);\ntree1\.rotation\.y = Math\.PI \/ 6;/);
+  // The undo takes the name away. The next edit must not use it.
+  await page.evaluate(([i]) => { ed.undo(); ed.backend.setTransforms([{ id: i, rotation: [0, 60, 0] }]); }, [tree]);
+  assert.doesNotMatch(await text(), /tree1/); await same('an edit straight after undo');
+  await page.evaluate(() => ed.undo()); assert.equal(await text(), before);
+  await settled(page); await turn(45); await same('and after the reload');
+  // When the code was typed over in between, the scene on screen is out of date until the page has run again. Edits wait for that.
+  await page.evaluate(() => ed.project.edit(ed.project.main, [{ from: ed.project.mainText.indexOf('// Trees'), to: ed.project.mainText.indexOf('// Trees') + 8, insert: '// Forest' }], { source: 'code' }));
+  await settled(page);
+  assert.ok(await page.evaluate(() => { ed.undo(); return ed.backend.busy; }), 'the editor says so');
+  await settled(page); assert.equal(await page.evaluate(() => ed.backend.busy), null);
+  await turn(90); await same('and edits are right again');
+  assert.deepEqual(log.errors, []);
+  await page.close();
+});

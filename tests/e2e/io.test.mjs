@@ -119,7 +119,7 @@ test('saves to a file it was given, and notices when that file changes', async (
   await page.close();
 });
 
-test('the skill’s local server: open, save, and see changes from disk', async () => {
+test('the skill’s local server: open, play, save, and see changes from disk', async () => {
   const file = path.join(dir, 'local.html'), port = 5300 + Math.floor(Math.random() * 500);
   await writeFile(file, PAGE); await writeFile(path.join(dir, 'secret.txt'), 'no');
   const child = spawn(process.execPath, [path.join(ROOT, 'skills/agentic-engine/scripts/open.mjs'), file, '--no-browser', '--port', String(port)]);
@@ -128,8 +128,13 @@ test('the skill’s local server: open, save, and see changes from disk', async 
     const list = await (await fetch(url.replace('?local', '__project/files'))).json();
     assert.deepEqual([list.main, list.files.map((f) => f.path)], ['local.html', ['local.html']], 'only files the page uses');
     const put = (p, h) => fetch(url.replace('?local', '__project/file?path=' + encodeURIComponent(p)), { method: 'PUT', body: 'x', headers: h });
-    assert.equal((await put('../evil.html')).status, 403); assert.equal((await put('secret.txt')).status, 403); assert.equal((await put('local.html', { Origin: 'https://evil.example' })).status, 403);
+    assert.equal((await put('../evil.html')).status, 403); assert.equal((await put('secret.txt')).status, 403); for (const h of [{ Origin: 'https://evil.example' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'cross-site' }]) assert.equal((await put('local.html', h)).status, 403);
+    assert.equal((await fetch(url.replace('?local', '__project/files'), { headers: { Origin: 'null' } })).status, 403, 'the page being previewed can’t read the project');
+    assert.equal((await fetch(url.replace('?local', 'runtime/1/agentic-engine.js'), { headers: { Origin: 'null' } })).headers.get('access-control-allow-origin'), '*', 'but it can load the engine');
     const page = await ctx.newPage(); await page.goto(url); await ready(page, 'local.html');
+    const log = watch(page); await page.click('[aria-label="Play"]'); await page.waitForTimeout(2500);
+    assert.deepEqual([await page.evaluate(() => [ed.play, ed.logs.filter((l) => l.level === 'error').length]), log.errors], [['playing', 0], []]);
+    await page.click('[aria-label="Stop"]'); await page.waitForTimeout(300);
     await page.evaluate(() => ed.backend.setTransforms([{ id: ed.backend.roots[2].id, position: [1, 2, 3] }]));
     await page.keyboard.press('Control+s'); await page.waitForFunction(() => !ed.project.dirty);
     assert.match(await readFile(file, 'utf8'), /name="Box" position="1 2 3"/);

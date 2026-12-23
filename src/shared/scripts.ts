@@ -87,10 +87,11 @@ function fieldsOf(cls: any, src: string, comments: { value: string; start: numbe
     if (range) { f.min = Number(range[1]); f.max = Number(range[2]); f.slider = true; }
     const min = attr(/\[\s*Min\(\s*([-\d.]+)/i);
     if (min) f.min = Number(min[1]);
-    const tip = attr(/\[\s*Tooltip\(\s*["'`]([^"'`]*)/i);
-    f.tooltip = tip?.[1] ?? text.replace(/\[[^\]]*\]/g, '').replace(/@type\s*\{[^}]*\}/g, '').replace(/^\s*\*+/gm, '').trim().split('\n')[0]?.trim() ?? '';
-    const header = attr(/\[\s*Header\(\s*["'`]([^"'`]*)/i);
-    if (header) f.header = header[1];
+    /** The text in `[Tooltip("…")]`, which may hold the other kinds of quote. */
+    const said = (name: string) => attr(new RegExp(`\\[\\s*${name}\\(\\s*(["'\`])((?:\\\\.|(?!\\1)[^\\n])*)`, 'i'))?.[2].replace(/\\(.)/g, '$1');
+    f.tooltip = said('Tooltip') ?? text.replace(/\[[^\]]*\]/g, '').replace(/@type\s*\{[^}]*\}/g, '').replace(/^\s*\*+/gm, '').trim().split('\n')[0]?.trim() ?? '';
+    const header = said('Header');
+    if (header) f.header = header;
     if (attr(/\[\s*Space\b/i)) f.space = true;
     if (attr(/\[\s*(Multiline|TextArea)/i)) f.type = 'text';
     const en = attr(/@enum\s+(.+)/) ?? attr(/\[\s*Enum\(([^)]*)\)/i);
