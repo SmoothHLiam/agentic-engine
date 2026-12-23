@@ -43,9 +43,9 @@ A key is a place in the scene: `3.0:Mesh` is the first child of the scene's four
 These are the person's changes, so keep the block when you edit the page. If they ask you to clean it up or fold it into the code:
 
 1. Work out which object each key means. Counting `scene.add` calls in order usually does it, and `at` confirms it.
-2. Make the code produce the new value, in a place the editor can change next time: turn a formula loop into a list with an entry for each object, or give the object its own line or call. Keep five decimals or more when you write out what a formula gave.
+2. Make the code produce the new value, in a place the editor can change next time: turn a formula loop into a list with an entry for each object, or give the object its own line or call. Give one that is turned or resized a variable (`const oak = addTree(3, 1); oak.rotation.y = 0.7;`), so that there is a name for later changes to use. The Hierarchy shows that name. A copy from the block already had one, so set it with `cabin2.name = 'Cabin (1)'`. Write out what a formula gave with seven decimals, or the picture shifts by a few pixels.
 3. Remove that entry. When nothing is left, remove both script tags and the comment above them.
-4. Check with `node scripts/look.mjs page.html --same before.html`, where `before.html` is a copy from before you started. It compares every object, wherever the camera points, and holds time still so that animation doesn't get in the way.
+4. Check with `node scripts/look.mjs page.html --same before.html`, where `before.html` is a copy from before you started. It compares every object to within half a millimetre, wherever the camera points, and holds time still so that animation doesn't get in the way.
 
 ## Converting to an engine page
 

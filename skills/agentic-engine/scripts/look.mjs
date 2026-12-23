@@ -164,9 +164,9 @@ try {
   if (other) {
     const a = await drawn(file), bad = heard.filter((x) => x.startsWith('error')), wrong = [...bad];
     await show(other);
-    const b = await drawn(other), left = [...b], extra = a.filter((x) => { const i = left.findIndex((y) => y.what === x.what && y.m.every((k, j) => Math.abs(k - x.m[j]) < 0.005)); if (i >= 0) left.splice(i, 1); return i < 0; });
+    const b = await drawn(other), left = [...b], extra = a.filter((x) => { const i = left.findIndex((y) => y.what === x.what && y.m.every((k, j) => Math.abs(k - x.m[j]) < 0.0005)); if (i >= 0) left.splice(i, 1); return i < 0; });
     const tell = (f, list) => { if (list.length) console.log(`Only in ${short(f)}:\n${list.slice(0, 40).map((x) => '  ' + x.text).join('\n')}${list.length > 40 ? `\n  and ${list.length - 40} more` : ''}`); };
-    if (extra.length + left.length) { tell(file, extra); tell(other, left); } else console.log(`Same. Both draw the same ${a.length} things (objects, lights, camera, background).`);
+    if (extra.length + left.length) { tell(file, extra); tell(other, left); } else console.log(`Same. Both draw the same ${a.length} things (objects, lights, camera, background), each in the same place to within 0.0005.`);
     if (wrong.length) console.log(`${path.basename(file)}:\n${wrong.join('\n')}`);
     await finish(extra.length + left.length + wrong.length ? 1 : 0);
   }
