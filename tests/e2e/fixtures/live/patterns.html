@@ -86,6 +86,10 @@ const stones = [{ at: [2, 0.2, 5], r: 0.4 }, { at: [3.2, 0.15, 5.4], r: 0.3 }];
 stones.forEach(({ at, r }) => { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(r), paint(0x9a9a9a)); s.position.set(...at); scene.add(s); });
 for (let i = 0; i < 5; i++) { const f = block(0.1, 0.8, 0.1, 0xffffff); f.position.set(i - 2, 0.4, 7); scene.add(f); }
 
+const label = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x335577 }));
+label.position.set(0, 3.4, -6);
+scene.add(label);
+
 // Values that are nudged after they were set, and one that keeps turning.
 const stool = block(0.5, 0.5, 0.5, 0x6b4a32);
 stool.position.set(-6, 0, 4);

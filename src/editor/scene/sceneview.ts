@@ -157,7 +157,15 @@ export class SceneView {
       for (const n of b!.roots) { const x = b!.object3D(n.id); if (x && n.active) { const bb = boundsOf(x); if (!bb.isEmpty() && bb.getSize(new V3()).length() < 300) box.union(bb); } }
       const c = box.isEmpty() ? new V3() : box.getCenter(new V3()), seen: number[] = [], r = new V3(1, 0, 0).transformDirection(m), u = new V3(0, 1, 0).transformDirection(m), toC = c.clone().sub(pos).dot(f);
       // How far away the subject is: sample the middle of the view and take the nearer third.
-      if (b!.byId.size < 3000) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 1; j++) { const d = f.clone().addScaledVector(r, i * 0.13).addScaledVector(u, j * 0.09).normalize(), h = new THREE.Raycaster(pos, d).intersectObjects(b!.scene.children, true).find((x) => (x.object as any).isMesh && x.object.name !== 'Skybox' && x.distance > 1); if (h) seen.push(h.distance); }
+      if (b!.byId.size < 3000) {
+        const rc = new THREE.Raycaster();
+        rc.camera = this.cam; // Sprites need to know who is looking.
+        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 1; j++) {
+          rc.set(pos, f.clone().addScaledVector(r, i * 0.13).addScaledVector(u, j * 0.09).normalize());
+          const h = rc.intersectObjects(b!.scene.children, true).find((x) => (x.object as any).isMesh && x.object.name !== 'Skybox' && x.distance > 1);
+          if (h) seen.push(h.distance);
+        }
+      }
       seen.sort((a, z) => a - z);
       this.dist = THREE.MathUtils.clamp(seen[Math.floor(seen.length * 0.35)] ?? (toC > 1 ? toC : 10), 2, 40) * 1.12;
       const back = pos.clone().addScaledVector(f, -this.dist * 0.16).add(new V3(0, this.dist * 0.04, 0));
