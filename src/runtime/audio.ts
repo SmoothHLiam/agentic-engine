@@ -4,6 +4,9 @@ import type { AudioDef } from './assets.ts';
 import type { World } from './world.ts';
 import { rng } from './textures.ts';
 
+/** The partials of a struck bell: pitch, loudness, how fast it fades. */
+const BELL = [[1, 0.9, 0.7], [2, 0.6, 1.1], [2.4, 0.5, 1.4], [3, 0.35, 1.9], [4.5, 0.25, 2.8], [5.33, 0.2, 3.6], [6.1, 0.14, 5]];
+
 /** Builds a sound from a recipe, so a project can have audio without any files. */
 export function synthesize(d: AudioDef, rate = 44100): Float32Array {
   const r = rng(d.seed), vary = (n: number, k = 0.12) => n * (1 + (r() * 2 - 1) * k * (d.seed === 1 ? 0 : 1));
@@ -18,11 +21,15 @@ export function synthesize(d: AudioDef, rate = 44100): Float32Array {
     click: { len: 0.03, f: (t, u) => (Math.sin(t * 6.283 * vary0.click) + noise() * 0.3) * (1 - u) ** 3 * 0.5 },
     thud: { len: 0.26, f: (t, u) => { low += (noise() - low) * 0.12; return (Math.sin(ph(t, vary0.thud, -1.6) * 6.283) + low * 0.8) * (1 - u) ** 2.4 * 0.8; } },
     whoosh: { len: 0.5, f: (_t, u) => { const k = Math.sin(u * Math.PI); low += (noise() - low) * (0.03 + 0.3 * k); return low * k * k * 0.9; } },
+    pluck: { len: 1.1, f: (t, u) => { const f = vary0.pluck; let v = 0; for (let k = 1; k <= 6; k++) v += Math.sin(t * 6.283 * f * k * (1 + k * k * 0.0004)) * Math.exp(-t * (2.2 + k * 2.4)) / k; return (v * 0.5 + noise() * Math.exp(-t * 260) * 0.25) * Math.min(1, (1 - u) * 8); } },
+    bell: { len: 4.5, f: (t, u) => { let v = 0; for (const [r2, a, d2] of BELL) v += Math.sin(t * 6.283 * vary0.bell * r2) * a * Math.exp(-t * d2); return (v * 0.34 + noise() * Math.exp(-t * 90) * 0.12) * Math.min(1, (1 - u) * 5); } },
+    step: { len: 0.09, f: (_t, u) => { low += (noise() - low) * 0.3; return low * (1 - u) ** 3 * 0.9; } },
+    pop: { len: 0.1, f: (t, u) => Math.sin(ph(t, vary0.pop, 9) * 6.283) * (1 - u) ** 1.5 * 0.55 },
     hum: { len: 2, f: (t) => (Math.sin(t * 6.283 * 60) * 0.5 + Math.sin(t * 6.283 * 120) * 0.35 + Math.sin(t * 6.283 * 180) * 0.12) * 0.35 },
     wind: { len: 4, f: (t) => { low += (noise() - low) * (0.02 + 0.012 * Math.sin(t * Math.PI / 2)); return low * 1.6; } },
     rain: { len: 3, f: () => { low += (noise() - low) * 0.5; return (noise() - low) * (r() > 0.985 ? 0.7 : 0.14); } },
   };
-  const vary0 = { blip: vary(880), coin: vary(988), jump: vary(260), hit: vary(220), laser: vary(1400), power: vary(523), click: vary(1800), thud: vary(110) };
+  const vary0 = { blip: vary(880), coin: vary(988), jump: vary(260), hit: vary(220), laser: vary(1400), power: vary(523), click: vary(1800), thud: vary(110), pluck: vary(294), bell: vary(147), pop: vary(300) };
   let low = 0;
   const noise = () => r() * 2 - 1, sq = (x: number) => (x % 1 < 0.5 ? 1 : -1), saw = (x: number) => 2 * (x % 1) - 1;
   // Phase of a tone gliding by `oct` octaves per second.

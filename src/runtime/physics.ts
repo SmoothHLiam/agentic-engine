@@ -28,6 +28,7 @@ const pose = (): Pose => ({ p: new THREE.Vector3(), q: new THREE.Quaternion() })
 const _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 
 function worldPose(o: THREE.Object3D, out: Pose): Pose { o.updateWorldMatrix(true, false); o.matrixWorld.decompose(out.p, out.q, _s); return out; }
+const finite = (v: { x: number; y: number; z: number }) => Number.isFinite(v.x + v.y + v.z);
 const samePose = (a: Pose, b: Pose) => a.p.distanceToSquared(b.p) < 1e-10 && Math.abs(a.q.dot(b.q)) > 1 - 1e-10;
 
 export class Rigidbody extends Component {
@@ -159,6 +160,8 @@ export class CharacterController extends Collider {
   isGrounded = false;
   velocity = new THREE.Vector3();
   _ctrl: RAPIER.KinematicCharacterController | null = null;
+  /** Triggers only notice things that have a body. */
+  _own: RAPIER.RigidBody | null = null;
   private fall = 0;
   _shape(r: R, s: THREE.Vector3) {
     const rad = tiny(this._values.radius * Math.max(Math.abs(s.x), Math.abs(s.z))), half = Math.max(0.0001, this._values.height * Math.abs(s.y) / 2 - rad);
@@ -240,7 +243,7 @@ export class PhysicsWorld {
   addJoint(j: Joint) { this.joints.add(j); this.todo.add(j); }
   removeJoint(j: Joint) { this.joints.delete(j); this.todo.delete(j); if (j._joint && this.w.impulseJoints.contains(j._joint.handle)) this.w.removeImpulseJoint(j._joint, true); if (j._anchorBody) this.w.removeRigidBody(j._anchorBody); j._joint = null; j._anchorBody = null; }
 
-  private drop(c: Collider) { for (const h of c._handles) { this.byHandle.delete(h.handle); if (this.w.colliders.contains(h.handle)) this.w.removeCollider(h, true); } c._handles = []; }
+  private drop(c: Collider) { for (const h of c._handles) { this.byHandle.delete(h.handle); if (this.w.colliders.contains(h.handle)) this.w.removeCollider(h, true); } c._handles = []; if (c instanceof CharacterController && c._own) { this.w.removeRigidBody(c._own); c._own = null; } }
 
   /** Creates whatever was added since the last step. */
   flush(): void {
@@ -314,9 +317,10 @@ export class PhysicsWorld {
     if (s.offset) center.add(s.offset);
     const local = { p: center.applyQuaternion(c._pose.q).add(c._pose.p), q: c._pose.q.clone() };
     if (s.q) local.q.multiply(s.q);
-    if (rb) {
-      const inv = rb.cur.q.clone().invert();
-      local.p.sub(rb.cur.p).applyQuaternion(inv);
+    const own = isChar ? ((c as CharacterController)._own = this.w.createRigidBody(r.RigidBodyDesc.kinematicPositionBased().setTranslation(c._pose.p.x, c._pose.p.y, c._pose.p.z).setRotation(c._pose.q))) : null;
+    if (rb || own) {
+      const at = rb ? rb.cur : c._pose, inv = at.q.clone().invert();
+      local.p.sub(at.p).applyQuaternion(inv);
       local.q.premultiply(inv);
     }
     const d = s.desc, v = c._values, mat = this.world.assets.physicMaterial(v.material ?? '');
@@ -325,7 +329,7 @@ export class PhysicsWorld {
       .setFriction(mat.friction).setRestitution(mat.bounciness).setFrictionCombineRule(rule(mat.frictionCombine)).setRestitutionCombineRule(rule(mat.bounceCombine))
       .setActiveEvents(r.ActiveEvents.COLLISION_EVENTS).setCollisionGroups(this.groups(go.layer));
     if (v.isTrigger || isChar || rb?._values.isKinematic) d.setActiveCollisionTypes(r.ActiveCollisionTypes.ALL);
-    const h = this.w.createCollider(d, rb?._body ?? undefined);
+    const h = this.w.createCollider(d, rb?._body ?? own ?? undefined);
     c._handles = [h];
     this.byHandle.set(h.handle, c);
     if (isChar) this.tuneCharacter(c as CharacterController);
@@ -366,7 +370,7 @@ export class PhysicsWorld {
   moveCharacter(c: CharacterController, motion: THREE.Vector3): boolean {
     this.flush();
     const col = c._handles[0], k = c._ctrl;
-    if (!col || !k || !c._live) return false;
+    if (!col || !k || !c._live || !this.sane(c.gameObject, finite(motion), 'movement')) return false;
     this.syncStatic(c);
     if (motion.y > 0) k.disableSnapToGround(); else k.enableSnapToGround(Math.max(0.05, c._values.stepOffset));
     k.computeColliderMovement(col, motion, this.r.QueryFilterFlags.EXCLUDE_SENSORS, this.groups(c.gameObject.layer), (o) => o.handle !== col.handle);
@@ -383,14 +387,20 @@ export class PhysicsWorld {
     return c.isGrounded || was;
   }
 
+  /** A position, rotation or speed that isn't a number would bring the whole physics world down. */
+  private sane(go: GameObject, ok: boolean, what: string): boolean { if (!ok && !this.told.has(go)) { this.told.add(go); this.world.log('error', `${go.path} has a ${what} that isn't a number (NaN), so physics is ignoring it. A script probably used a value before setting it.`); } return ok; }
+  private told = new WeakSet<GameObject>();
+
   /** Follows an object that has no Rigidbody but was moved by a script or animation. */
   private syncStatic(c: Collider): void {
     if (c._rb || !c._handles.length) return;
     const p = pose(), o = c.gameObject.object3D;
     o.updateWorldMatrix(true, false);
     o.matrixWorld.decompose(p.p, p.q, _s);
+    if (!this.sane(c.gameObject, finite(p.p) && finite(p.q) && finite(_s), 'position, rotation or scale')) return;
     if (_s.distanceToSquared(c._scale) > 1e-8) { this.drop(c); this.makeCollider(c); return; }
     if (samePose(p, c._pose)) return;
+    if (c instanceof CharacterController && c._own) { c._own.setTranslation(p.p, true); c._own.setRotation(p.q, true); c._pose = p; this.w.propagateModifiedBodyPositionsToColliders(); return; }
     const h = c._handles[0], delta = p.q.clone().multiply(c._pose.q.clone().invert());
     const at = v3(h.translation()).sub(c._pose.p).applyQuaternion(delta).add(p.p), rot = h.rotation();
     h.setTranslation(at);
@@ -412,6 +422,7 @@ export class PhysicsWorld {
     }
   }
   private teleport(b: Rigidbody, to: Pose): void {
+    if (!this.sane(b.gameObject, finite(to.p) && finite(to.q), 'position or rotation')) { this.write(b, b.cur); return; }
     b.written.p.copy(to.p); b.written.q.copy(to.q);
     if (b._values.isKinematic) { b.target = { p: to.p.clone(), q: to.q.clone() }; return; }
     for (const x of [b.cur, b.prev]) { x.p.copy(to.p); x.q.copy(to.q); }

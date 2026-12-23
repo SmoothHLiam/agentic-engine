@@ -442,7 +442,7 @@ export const ASSETS: AssetDef[] = [
     description: 'A sound, from a file or generated.',
     props: [
       p('src', 'string', '', 'File path, URL or data URI. Leave empty to use Synth.'),
-      p('synth', 'enum', 'blip', 'Generated sound, so a single HTML file needs no audio files.', { options: opts('blip', 'coin', 'jump', 'hit', 'explosion', 'laser', 'powerup', 'click', 'thud', 'whoosh', 'hum', 'wind', 'rain'), showIf: { prop: 'src', in: [''] } }),
+      p('synth', 'enum', 'blip', 'Generated sound, so a single HTML file needs no audio files.', { options: opts('blip', 'coin', 'jump', 'hit', 'explosion', 'laser', 'powerup', 'click', 'thud', 'whoosh', 'pluck', 'bell', 'step', 'pop', 'hum', 'wind', 'rain'), showIf: { prop: 'src', in: [''] } }),
       p('frequency', 'number', 1, 'Multiplies the pitch of the generated sound.', { min: 0.1, max: 8, showIf: { prop: 'src', in: [''] } }),
       p('length', 'number', 1, 'Multiplies the length of the generated sound.', { min: 0.1, max: 10, showIf: { prop: 'src', in: [''] } }),
       p('seed', 'int', 1, 'Picks a variation.', { showIf: { prop: 'src', in: [''] } }),

@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nine Lanterns</title>
+<meta name="description" content="Wall-jump up a back alley at night, light nine paper lanterns and ring the bell on the roof.">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://smoothhliam.github.io/agentic-engine/runtime/1/three.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+    "agentic-engine": "https://smoothhliam.github.io/agentic-engine/runtime/1/agentic-engine.js"
+  }
+}
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e1f; }
+  body { font: 600 18px/1.3 "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", Georgia, serif; color: #f6e7c8; user-select: none; -webkit-user-select: none; }
+  #hud { position: fixed; inset: 0; pointer-events: none; padding: max(16px, env(safe-area-inset-top)) 20px 20px; opacity: 0; transition: opacity .5s; }
+  #hud.on { opacity: 1; }
+  #lamps { display: flex; gap: 7px; justify-content: center; }
+  #lamps i { width: 15px; height: 20px; border-radius: 45% / 38%; background: #2a3154; border: 2px solid #4a527c; box-sizing: border-box; transition: background .3s, border-color .3s, transform .35s cubic-bezier(.3, 2.6, .5, 1); }
+  #lamps i.lit { background: #ff9a3d; border-color: #ffd39a; box-shadow: 0 0 14px #ff7a1a; transform: scale(1.12); }
+  #time { position: absolute; right: 22px; top: max(16px, env(safe-area-inset-top)); font-variant-numeric: tabular-nums; }
+  #end { position: absolute; left: 50%; top: 24%; transform: translate(-50%, 14px); text-align: center; opacity: 0; transition: opacity .8s .9s, transform .8s .9s; text-shadow: 0 2px 14px #0b0e1f; }
+  #end.on { opacity: 1; transform: translate(-50%, 0); }
+  #end b { display: block; font-size: clamp(34px, 7vw, 60px); letter-spacing: .02em; }
+  #end button { pointer-events: auto; margin-top: 16px; font: inherit; color: #1a1430; background: #ff9a3d; border: 0; border-radius: 4px; padding: 10px 22px; cursor: pointer; }
+  #end button:focus-visible, .pad button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .pad { position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); display: none; gap: 14px; }
+  .pad.l { left: 18px; } .pad.r { right: 18px; }
+  .pad button { width: 72px; height: 72px; border-radius: 50%; border: 2px solid #f6e7c8aa; background: #141a3a99; color: #f6e7c8; font: 700 26px/1 system-ui, sans-serif; touch-action: none; }
+  .pad button:active { background: #ff9a3dcc; color: #1a1430; }
+  @media (pointer: coarse) { .pad { display: flex; } }
+</style>
+</head>
+<body>
+<div id="hud"><div id="lamps" role="img" aria-label="Lanterns lit"></div><div id="time">0:00</div>
+  <div id="end"><b id="result"></b><span id="best"></span><br><button id="again">Climb again</button></div></div>
+<div class="pad l"><button data-axis="-1" aria-label="Left">&#9664;</button><button data-axis="1" aria-label="Right">&#9654;</button></div>
+<div class="pad r"><button data-jump aria-label="Jump">&#9650;</button></div>
+
+<script type="text/ae-scene">
+<scene name="Alley">
+  <settings skybox="gradient" skyColor="#0C1236" horizonColor="#4A3F6B" groundColor="#090B18" stars="0.8" ambientMode="color" ambientColor="#77749A" ambientIntensity="0.8" fog="linear" fogColor="#1D1B38" fogStart="18" fogEnd="60" toneMapping="aces" exposure="1.15" shadowDistance="26"/>
+
+  <assets>
+    <!-- Walls and wood -->
+    <texture name="Bricks" pattern="bricks" colorA="#4A3F55" colorB="#332C40" count="12"/>
+    <texture name="Lit Windows" pattern="windows" colorA="#FFC977" colorB="#0D0F22" count="6" seed="9"/>
+    <material name="Brick Wall" map="Bricks" tiling="3 14" smoothness="0.2"/>
+    <material name="Building" color="#2A2640" smoothness="0.25" emissionMap="Lit Windows" emission="#FFFFFF" emissionIntensity="0.55" tiling="1.6 6"/>
+    <material name="Stone" color="#6F6A80" smoothness="0.25"/>
+    <material name="Wood" color="#6E4A3A" smoothness="0.3"/>
+    <material name="Metal" color="#8A8798" metallic="0.5" smoothness="0.55"/>
+    <material name="Sign Board" color="#161A38" smoothness="0.4"/>
+    <material name="Awning Red" color="#C8432E" smoothness="0.25"/>
+    <material name="Awning Cream" color="#F0DDB8" smoothness="0.25"/>
+    <material name="Bronze" color="#B98A4A" metallic="0.8" smoothness="0.6"/>
+    <material name="Moon" shader="unlit" color="#F4EFD8" fog="false"/>
+    <material name="Shop Light" color="#6A3A14" emission="#FFB25A" emissionIntensity="0.95"/>
+    <!-- Light -->
+    <material name="Paper Dark" color="#8D8798" smoothness="0.15"/>
+    <material name="Paper Lit" color="#8A2E10" emission="#FF7A26" emissionIntensity="1.7"/>
+    <material name="Neon Teal" color="#0A2A30" emission="#35E0D6" emissionIntensity="1.9"/>
+    <material name="Neon Rose" color="#300A1C" emission="#FF4F87" emissionIntensity="1.9"/>
+    <!-- Ninja -->
+    <material name="Cloth" color="#4B7BFF" smoothness="0.2"/>
+    <material name="Cloth Dark" color="#232B5C" smoothness="0.25"/>
+    <material name="Scarf" color="#E5512F" smoothness="0.2"/>
+    <material name="Skin" color="#E8B285" smoothness="0.35"/>
+
+    <audio name="Jump" synth="whoosh" frequency="1.6" length="0.45"/>
+    <audio name="Land" synth="thud" frequency="1.3" length="0.6"/>
+    <audio name="Step" synth="step"/>
+    <audio name="Koto" synth="pluck"/>
+    <audio name="Boing" synth="pop" frequency="0.55" length="2.2"/>
+    <audio name="Puff" synth="whoosh" frequency="0.8"/>
+    <audio name="Temple Bell" synth="bell"/>
+    <audio name="Night Wind" synth="wind"/>
+
+    <animation name="Bell Swing" length="2.4" wrapMode="once">
+      <curve property="rotation.z" keys="0: 0; 0.3: 16; 0.9: -13; 1.5: 8; 2: -3; 2.4: 0"/>
+    </animation>
+
+    <prefab name="Lantern">
+      <object name="Lantern">
+        <SphereCollider isTrigger="true" radius="0.8" center="0 -0.5 0"/>
+        <Lantern/>
+        <AudioSource clip="Koto" playOnAwake="false" volume="0.9"/>
+        <object name="Cord" position="0 0.45 0" scale="0.02 0.5 0.02"><MeshFilter mesh="cylinder" segments="6"/><MeshRenderer material="Cloth Dark" castShadows="false"/></object>
+        <object name="Paper" position="0 -0.5 0"><MeshFilter mesh="lathe" profile="0.1 -0.36, 0.28 -0.22, 0.34 0, 0.28 0.22, 0.1 0.36" segments="14"/><MeshRenderer material="Paper Dark" castShadows="false"/></object>
+        <object name="Cap" position="0 -0.12 0" scale="0.26 0.03 0.26"><MeshFilter mesh="cylinder" segments="14"/><MeshRenderer material="Cloth Dark"/></object>
+        <object name="Base" position="0 -0.88 0" scale="0.26 0.03 0.26"><MeshFilter mesh="cylinder" segments="14"/><MeshRenderer material="Cloth Dark"/></object>
+        <object name="Glow" position="0 -0.5 0.9"><Light type="point" color="#FF8A45" intensity="0" range="7"/></object>
+        <object name="Sparks" position="0 -0.5 0.2"><ParticleSystem looping="false" playOnAwake="false" startLifetime="0.5..1" startSpeed="2..4.5" startSize="0.05..0.12" startColor="#FFD27A..#FF8A3D" gravityModifier="0.5" drag="2" rateOverTime="0" bursts="0: 26" shape="sphere" shapeRadius="0.3" blend="additive" emission="2" sizeOverLifetime="0: 1; 1: 0"/></object>
+      </object>
+    </prefab>
+
+    <!-- Something to stand on. Change its scale to resize it. -->
+    <prefab name="Ledge">
+      <object name="Ledge" scale="2.2 0.3 1.6"><MeshFilter mesh="cube"/><MeshRenderer material="Stone"/><BoxCollider/></object>
+    </prefab>
+
+    <!-- A tall shop sign. The gap between two of them is for wall-jumping. -->
+    <prefab name="Tall Sign">
+      <object name="Tall Sign">
+        <BoxCollider size="0.8 6 1.5"/>
+        <object name="Board" scale="0.8 6 1.5"><MeshFilter mesh="cube"/><MeshRenderer material="Sign Board"/></object>
+        <object name="Frame" position="0 0 0.77"><MeshFilter mesh="tube" points="-0.33 -2.9 0, -0.33 2.9 0, 0.33 2.9 0, 0.33 -2.9 0" radius="0.03" closed="true" smooth="false"/><MeshRenderer material="Neon Teal" castShadows="false"/></object>
+        <object name="Text 1" position="0 1.7 0.78"><TextMesh text="居" fontSize="0.62" color="#FFE9C2" emission="1.6" font="'Hiragino Sans', 'Yu Gothic', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif"/></object>
+        <object name="Text 2" position="0 0 0.78"><TextMesh text="酒" fontSize="0.62" color="#FFE9C2" emission="1.6" font="'Hiragino Sans', 'Yu Gothic', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif"/></object>
+        <object name="Text 3" position="0 -1.7 0.78"><TextMesh text="屋" fontSize="0.62" color="#FFE9C2" emission="1.6" font="'Hiragino Sans', 'Yu Gothic', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif"/></object>
+      </object>
+    </prefab>
+
+    <prefab name="Awning">
+      <object name="Awning">
+        <BoxCollider size="2.4 0.24 1.6"/>
+        <Bouncy/>
+        <object name="Stripe 1" position="-0.9 0 0" scale="0.6 0.24 1.6"><MeshFilter mesh="cube"/><MeshRenderer material="Awning Red"/></object>
+        <object name="Stripe 2" position="-0.3 0 0" scale="0.6 0.24 1.6"><MeshFilter mesh="cube"/><MeshRenderer material="Awning Cream"/></object>
+        <object name="Stripe 3" position="0.3 0 0" scale="0.6 0.24 1.6"><MeshFilter mesh="cube"/><MeshRenderer material="Awning Red"/></object>
+        <object name="Stripe 4" position="0.9 0 0" scale="0.6 0.24 1.6"><MeshFilter mesh="cube"/><MeshRenderer material="Awning Cream"/></object>
+      </object>
+    </prefab>
+
+    <prefab name="Air Conditioner">
+      <object name="Air Conditioner">
+        <object name="Case" scale="0.95 0.65 0.4"><MeshFilter mesh="roundedCube" radius="0.08"/><MeshRenderer material="Metal"/></object>
+        <object name="Fan" position="-0.12 0 0.21" rotation="90 0 0" scale="0.46 0.015 0.46"><MeshFilter mesh="cylinder" segments="24"/><MeshRenderer material="Cloth Dark"/></object>
+      </object>
+    </prefab>
+
+    <prefab name="Dust">
+      <object name="Dust"><ParticleSystem looping="false" startLifetime="0.25..0.5" startSpeed="0.6..1.6" startSize="0.12..0.26" startColor="#9AA5D8AA" gravityModifier="-0.05" drag="3" rateOverTime="0" bursts="0: 9" shape="hemisphere" shapeRadius="0.2" sizeOverLifetime="0: 0.5; 0.3: 1; 1: 0"/></object>
+    </prefab>
+    <prefab name="Smoke Puff">
+      <object name="Smoke Puff"><ParticleSystem looping="false" startLifetime="0.4..0.9" startSpeed="0.8..2.4" startSize="0.3..0.7" startColor="#C9D2F5CC" gravityModifier="-0.08" drag="3" rateOverTime="0" bursts="0: 22" shape="sphere" shapeRadius="0.35" sizeOverLifetime="0: 0.4; 0.25: 1; 1: 0"/></object>
+    </prefab>
+  </assets>
+
+  <object name="Game"><Climb/><AudioSource clip="Night Wind" loop="true" volume="0.25"/></object>
+
+  <object name="Main Camera" tag="MainCamera" position="0 33.4 13">
+    <Camera fieldOfView="38" farClipPlane="200"/>
+    <AudioListener/>
+    <PostProcessing bloom="0.7" bloomThreshold="0.95" bloomRadius="0.7" vignette="0.35" contrast="0.08"/>
+    <FollowCamera target="Ninja"/>
+  </object>
+
+  <object name="Moonlight" rotation="-42 -28 0"><Light type="directional" color="#C6CDF5" intensity="1.1" shadows="soft"/></object>
+  <object name="Moon" position="-19 46 -40" scale="8 8 8"><MeshFilter mesh="sphere" segments="40"/><MeshRenderer material="Moon" castShadows="false" receiveShadows="false"/></object>
+
+  <object name="Ninja" tag="Player" position="-2.2 0.8 0">
+    <CharacterController radius="0.28" height="1.44"/>
+    <Ninja/>
+    <AudioSource playOnAwake="false" volume="0.5"/>
+    <object name="Follow Light" position="0 0.8 2.2"><Light type="point" color="#B9C6FF" intensity="0.9" range="5"/></object>
+    <object name="Rig" position="0 -0.72 0" rotation="0 60 0">
+      <object name="Body" position="0 0.66 0">
+        <object name="Chest" position="0 0.14 0" scale="0.44 0.5 0.32"><MeshFilter mesh="roundedCube" radius="0.34"/><MeshRenderer material="Cloth"/></object>
+        <object name="Belt" position="0 -0.08 0" scale="0.4 0.04 0.31"><MeshFilter mesh="cylinder"/><MeshRenderer material="Cloth Dark"/></object>
+        <object name="Sword" position="0 0.2 -0.2" rotation="0 0 40" scale="0.05 0.42 0.05"><MeshFilter mesh="cylinder" segments="8"/><MeshRenderer material="Cloth Dark"/></object>
+        <object name="Head" position="0 0.56 0.02">
+          <object name="Hood" scale="0.42 0.44 0.42"><MeshFilter mesh="sphere"/><MeshRenderer material="Cloth"/></object>
+          <object name="Face" position="0 0.02 0.045" scale="0.37 0.12 0.355"><MeshFilter mesh="sphere"/><MeshRenderer material="Skin"/></object>
+          <object name="Eyes" position="0 0.025 0.215" scale="0.2 0.035 0.02"><MeshFilter mesh="roundedCube" radius="0.4"/><MeshRenderer material="Cloth Dark"/></object>
+        </object>
+        <object name="Scarf" position="0 0.36 0" scale="0.36 0.4 0.36"><MeshFilter mesh="torus" thickness="0.5"/><MeshRenderer material="Scarf"/></object>
+        <object name="Scarf Tail" position="0 0.36 -0.2"><TrailRenderer time="0.32" width="0.16" endWidth="0.05" color="0: #E5512F; 1: #E5512F"/></object>
+        <object name="Arm L" position="0.26 0.28 0"><object name="Sleeve" position="0 -0.2 0" scale="0.14 0.21 0.14"><MeshFilter mesh="capsule"/><MeshRenderer material="Cloth"/></object><object name="Hand" position="0 -0.43 0" scale="0.12 0.12 0.12"><MeshFilter mesh="sphere"/><MeshRenderer material="Skin"/></object></object>
+        <object name="Arm R" position="-0.26 0.28 0"><object name="Sleeve" position="0 -0.2 0" scale="0.14 0.21 0.14"><MeshFilter mesh="capsule"/><MeshRenderer material="Cloth"/></object><object name="Hand" position="0 -0.43 0" scale="0.12 0.12 0.12"><MeshFilter mesh="sphere"/><MeshRenderer material="Skin"/></object></object>
+      </object>
+      <object name="Leg L" position="0.11 0.56 0"><object name="Shin" position="0 -0.26 0" scale="0.17 0.27 0.17"><MeshFilter mesh="capsule"/><MeshRenderer material="Cloth"/></object><object name="Foot" position="0 -0.5 0.05" scale="0.15 0.12 0.26"><MeshFilter mesh="roundedCube" radius="0.4"/><MeshRenderer material="Cloth Dark"/></object></object>
+      <object name="Leg R" position="-0.11 0.56 0"><object name="Shin" position="0 -0.26 0" scale="0.17 0.27 0.17"><MeshFilter mesh="capsule"/><MeshRenderer material="Cloth"/></object><object name="Foot" position="0 -0.5 0.05" scale="0.15 0.12 0.26"><MeshFilter mesh="roundedCube" radius="0.4"/><MeshRenderer material="Cloth Dark"/></object></object>
+    </object>
+  </object>
+
+  <object name="Alley">
+    <object name="Ground" position="0 -0.5 0" scale="24 1 6"><MeshFilter mesh="cube"/><MeshRenderer material="Stone"/><BoxCollider/></object>
+    <object name="Back Wall" position="0 15.6 -1.9" scale="7.4 31.2 0.4"><MeshFilter mesh="cube"/><MeshRenderer material="Brick Wall"/></object>
+    <object name="Left Building" position="-7.4 15.7 -0.4" scale="8 33 3.4"><MeshFilter mesh="cube"/><MeshRenderer material="Building"/><BoxCollider/></object>
+    <object name="Right Building" position="7.4 15.7 -0.4" scale="8 33 3.4"><MeshFilter mesh="cube"/><MeshRenderer material="Building"/><BoxCollider/></object>
+    <object name="Left Roof" position="-7.4 32.28 -0.4" scale="8.1 0.16 3.5"><MeshFilter mesh="cube"/><MeshRenderer material="Stone"/></object>
+    <object name="Right Roof" position="7.4 32.13 -0.4" scale="8 0.14 3.5"><MeshFilter mesh="cube"/><MeshRenderer material="Stone"/></object>
+    <object name="Drainpipe" position="-3.1 14 -1.55" scale="0.18 14 0.18"><MeshFilter mesh="cylinder" segments="10"/><MeshRenderer material="Metal"/></object>
+    <object name="Noodle Shop" position="-0.1 0 -1.68">
+      <object name="Doorway" position="0 0.95 0" scale="1.7 1.9 0.04"><MeshFilter mesh="cube"/><MeshRenderer material="Shop Light" castShadows="false"/></object>
+      <object name="Noren 1" position="-0.56 1.62 0.07" rotation="4 0 0" scale="0.53 0.62 0.02"><MeshFilter mesh="cube"/><MeshRenderer material="Scarf"/></object>
+      <object name="Noren 2" position="0 1.62 0.07" rotation="2 0 0" scale="0.53 0.62 0.02"><MeshFilter mesh="cube"/><MeshRenderer material="Scarf"/></object>
+      <object name="Noren 3" position="0.56 1.62 0.07" rotation="5 0 0" scale="0.53 0.62 0.02"><MeshFilter mesh="cube"/><MeshRenderer material="Scarf"/></object>
+      <object name="Shop Name" position="0 1.62 0.1"><TextMesh text="拉　麺" fontSize="0.42" color="#FFF1DC" emission="0.9" font="'Hiragino Sans', 'Yu Gothic', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif"/></object>
+      <object name="Shop Glow" position="0 1.1 1"><Light type="point" color="#FFB068" intensity="1.5" range="5.5"/></object>
+    </object>
+    <object prefab="Air Conditioner" name="AC 1" position="0.9 6.4 -1.5"/>
+    <object prefab="Air Conditioner" name="AC 2" position="-0.6 14.8 -1.5"/>
+    <object prefab="Air Conditioner" name="AC 3" position="0.7 17.9 -1.5"/>
+    <object prefab="Air Conditioner" name="AC 4" position="-2 23.6 -1.5"/>
+    <object prefab="Air Conditioner" name="AC 5" position="2.1 28.6 -1.5"/>
+    <object name="Crate 1" position="1.2 0.55 0" scale="1.1 1.1 1.1"><MeshFilter mesh="roundedCube" radius="0.05"/><MeshRenderer material="Wood"/><BoxCollider/></object>
+    <object name="Crate 2" position="2.55 0.4 -0.2" rotation="0 12 0" scale="0.8 0.8 0.8"><MeshFilter mesh="roundedCube" radius="0.05"/><MeshRenderer material="Wood"/><BoxCollider/></object>
+    <object name="Hint Run" position="-2 1.75 -1.66"><TextMesh text="A and D to run" fontSize="0.3" color="#E8E2F5" emission="0.9" font="Georgia, serif"/><Hint touch="Hold the arrows to run"/></object>
+    <object name="Hint Jump" position="0.2 3.05 -1.66"><TextMesh text="Space to jump, hold it to go higher" fontSize="0.24" color="#E8E2F5" emission="0.9" font="Georgia, serif"/><Hint touch="Hold jump to go higher"/></object>
+    <object name="Hint Wall" position="0 8.7 -1.66"><TextMesh text="Jump at a wall,\nthen jump again" fontSize="0.34" color="#E8E2F5" emission="0.9" font="Georgia, serif"/></object>
+  </object>
+
+  <object name="Climb">
+    <object prefab="Ledge" name="Balcony 1" position="-2.3 2.45 0"/>
+    <object prefab="Ledge" name="Balcony 2" position="2.1 4.05 0" scale="2.6 0.3 1.6"/>
+    <object prefab="Tall Sign" name="Sign Izakaya" position="-1.9 8.6 0"><BoxCollider size="0.8 7.2 1.5"/><object name="Board" scale="0.8 7.2 1.5"/></object>
+    <object prefab="Tall Sign" name="Sign Bath" position="1.9 9 0">
+      <object name="Frame"><MeshRenderer material="Neon Rose"/></object>
+      <object name="Text 1" position="0 1.1 0.78"><TextMesh text="銭"/></object>
+      <object name="Text 2" position="0 -0.7 0.78"><TextMesh text="湯"/></object>
+      <object name="Text 3" active="false"/>
+    </object>
+    <object name="Bracket 1" position="-2.85 5.1 0" scale="1.1 0.2 1.3"><MeshFilter mesh="cube"/><MeshRenderer material="Metal"/><BoxCollider/></object>
+    <object name="Bracket 2" position="2.85 6.1 0" scale="1.1 0.2 1.3"><MeshFilter mesh="cube"/><MeshRenderer material="Metal"/><BoxCollider/></object>
+    <object name="Bracket 3" position="2.85 11.9 0" scale="1.1 0.2 1.3"><MeshFilter mesh="cube"/><MeshRenderer material="Metal"/><BoxCollider/></object>
+    <object prefab="Ledge" name="Balcony 3" position="-2.45 12.25 0" scale="1.9 0.3 1.6"/>
+    <object name="Swing Board" position="0 13.85 0" scale="1.7 0.2 1.4"><MeshFilter mesh="cube"/><MeshRenderer material="Wood"/><BoxCollider/><Lift travel="2 0 0" seconds="3.4"/></object>
+    <object prefab="Ledge" name="Balcony 4" position="2.5 15.4 0" scale="1.8 0.3 1.6"/>
+    <object prefab="Awning" name="Awning" position="-1.9 15.8 0"/>
+    <object prefab="Ledge" name="Balcony 5" position="2.2 19.45 0" scale="2.4 0.3 1.6"/>
+    <object prefab="Tall Sign" name="Sign Sushi" position="0.1 25.2 0">
+      <object name="Text 1" position="0 1.1 0.78"><TextMesh text="寿"/></object>
+      <object name="Text 2" position="0 -0.7 0.78"><TextMesh text="司"/></object>
+      <object name="Text 3" active="false"/>
+    </object>
+    <object prefab="Ledge" name="Sign Top" position="-0.35 28.35 0" scale="1.7 0.3 1.6"/>
+    <object name="Roof Lift" position="-2.4 28.2 0" scale="1.7 0.2 1.4"><MeshFilter mesh="cube"/><MeshRenderer material="Wood"/><BoxCollider/><Lift travel="0 4 0" seconds="4"/></object>
+    <object prefab="Ledge" name="Roof Edge" position="1.4 32.05 0" scale="4.4 0.3 3"/>
+  </object>
+
+  <object name="Lanterns">
+    <object prefab="Lantern" name="Lantern 1" position="2.3 3 0"/>
+    <object prefab="Lantern" name="Lantern 2" position="2.5 6.2 0"/>
+    <object prefab="Lantern" name="Lantern 3" position="0 9.7 0"/>
+    <object prefab="Lantern" name="Lantern 4" position="-2.7 14.5 0"/>
+    <object prefab="Lantern" name="Lantern 5" position="2.7 17.6 0"/>
+    <object prefab="Lantern" name="Lantern 6" position="-1.9 20.4 0"/>
+    <object prefab="Lantern" name="Lantern 7" position="1.9 25.6 0"/>
+    <object prefab="Lantern" name="Lantern 8" position="-0.5 30.6 0"/>
+    <object prefab="Lantern" name="Lantern 9" position="0.4 34.4 0"/>
+  </object>
+
+  <object name="Bell Tower" position="2.6 32.2 -0.2">
+    <object name="Post L" position="-0.9 1.3 0" scale="0.2 1.3 0.2"><MeshFilter mesh="cylinder"/><MeshRenderer material="Awning Red"/></object>
+    <object name="Post R" position="0.9 1.3 0" scale="0.2 1.3 0.2"><MeshFilter mesh="cylinder"/><MeshRenderer material="Awning Red"/></object>
+    <object name="Beam" position="0 2.6 0" scale="2.6 0.2 0.3"><MeshFilter mesh="roundedCube" radius="0.2"/><MeshRenderer material="Awning Red"/></object>
+    <object name="Bell" position="0 2.4 0">
+      <Animation clip="Bell Swing" playAutomatically="false"/>
+      <AudioSource clip="Temple Bell" playOnAwake="false"/>
+      <SphereCollider isTrigger="true" radius="0.9" center="0 -1 0.2"/>
+      <Bell/>
+      <object name="Shell"><MeshFilter mesh="lathe" profile="0.46 -1.2, 0.42 -1.1, 0.34 -0.6, 0.3 -0.3, 0.16 -0.12, 0.02 -0.08" segments="28"/><MeshRenderer material="Bronze"/></object>
+      <object name="Clapper" position="0 -1.2 0" scale="0.16 0.16 0.16"><MeshFilter mesh="sphere"/><MeshRenderer material="Bronze"/></object>
+      <object name="Rings"><ParticleSystem looping="false" playOnAwake="false" startLifetime="1..2.2" startSpeed="1.5..4" startSize="0.06..0.16" startColor="#FFE2A0..#FF9A3D" drag="1" rateOverTime="0" bursts="0: 60; 0.5: 40" shape="sphere" shapeRadius="0.5" blend="additive" emission="2" sizeOverLifetime="0: 1; 1: 0"/></object>
+    </object>
+  </object>
+</scene>
+</script>
+
+<script type="module">
+import { AudioSource, Behaviour, CharacterController, Input, Mathf, Physics, PlayerPrefs, SceneManager, Time, Vector3, register } from 'agentic-engine';
+
+const $ = (id) => document.getElementById(id);
+/** The Climb script of the running game. */
+let game = null;
+
+/** Runs, jumps, slides down walls and jumps off them. */
+register(class Ninja extends Behaviour {
+  // [Header("Running")]
+  // [Tooltip("Metres per second")]
+  speed = 6.2;
+  acceleration = 60;
+  airAcceleration = 34;
+  // [Header("Jumping")]
+  // [Tooltip("Metres per second. 11 reaches a ledge 2 m up")]
+  jumpSpeed = 11;
+  gravity = 30;
+  // [Tooltip("Seconds you can still jump after running off an edge")]
+  coyoteTime = 0.1;
+  // [Tooltip("Seconds a jump pressed too early is remembered")]
+  jumpBuffer = 0.13;
+  // [Header("Walls")]
+  slideSpeed = 2.4;
+  wallPush = 6.8;
+  wallJumpSpeed = 10.8;
+
+  awake() {
+    this.body = this.getComponent(CharacterController);
+    this.rig = this.transform.find('Rig');
+    this.parts = Object.fromEntries(['Body', 'Leg L', 'Leg R', 'Body/Arm L', 'Body/Arm R', 'Body/Head'].map((p) => [p.split('/').pop(), this.rig.find(p)]));
+    this.voice = this.getComponent(AudioSource);
+    this.v = new Vector3();
+    this.coyote = this.buffer = this.lock = this.stretch = this.stride = 0;
+    this.facing = 1;
+    this.onGround = false;
+    this.ledge = this.transform.position.clone();
+  }
+
+  update() {
+    const dt = Math.min(Time.deltaTime, 1 / 30), v = this.v, free = game.playing;
+    const want = free ? Input.getAxisRaw('Horizontal') : 0;
+    const press = free && (Input.getButtonDown('Jump') || Input.getKeyDown('w') || Input.getKeyDown('up'));
+    const hold = Input.getButton('Jump') || Input.getKey('w') || Input.getKey('up');
+    if (want || press) game.begin();
+
+    let grounded = this.body.isGrounded && v.y <= 0.01;
+    const under = grounded ? this.probe(0, -1, 0.3) : null;
+    // An awning throws the ninja straight back up, whatever else is pressed.
+    if (grounded && !this.onGround && this.land(under)) { grounded = false; this.coyote = this.buffer = 0; }
+    this.onGround = grounded;
+    this.coyote = grounded ? this.coyoteTime : this.coyote - dt;
+    this.buffer = press ? this.jumpBuffer : this.buffer - dt;
+    this.lock -= dt;
+
+    const wall = grounded ? 0 : this.wallSide(), sliding = wall !== 0 && v.y < 0 && want !== -wall;
+    if (this.lock <= 0) v.x = Mathf.moveTowards(v.x, want * this.speed, (grounded ? this.acceleration : want ? this.airAcceleration : 6) * dt);
+    if (grounded && v.y < 0) v.y = -2;
+    v.y -= this.gravity * dt;
+    if (sliding) v.y = Math.max(v.y, -this.slideSpeed);
+    // Letting go early makes a short hop.
+    if (!hold && v.y > 5 && !this.sprung) v.y = Mathf.moveTowards(v.y, 5, 90 * dt);
+
+    if (this.buffer > 0 && this.coyote > 0) this.jump(this.jumpSpeed);
+    else if (this.buffer > 0 && wall) { this.jump(this.wallJumpSpeed); v.x = -wall * this.wallPush; this.lock = 0.15; this.facing = -wall; this.puff(wall * 0.3, 0); }
+
+    const lift = under?.gameObject.getComponent('Lift'), move = v.clone().multiplyScalar(dt);
+    if (lift) move.add(lift.step);
+    this.body.move(move);
+    // Stay in the middle of the alley.
+    this.transform.position.z = 0;
+
+    if (grounded && !lift && under) { this.ledge.copy(this.transform.position); game.stood(this.ledge); }
+    if (this.transform.position.y < game.checkpoint.y - game.fallLimit) this.respawn();
+    this.pose(dt, want, grounded, sliding ? wall : 0);
+  }
+
+  onControllerColliderHit(hit) {
+    if (hit.normal.y < -0.6 && this.v.y > 0) this.v.y = 0;
+    if (Math.abs(hit.normal.x) > 0.7 && Math.sign(this.v.x) === -Math.sign(hit.normal.x) && this.lock <= 0) this.v.x = 0;
+  }
+
+  probe(x, y, reach) { return Physics.raycast(this.transform.position, { x, y, z: 0 }, (y ? 0.72 : 0.28) + reach, { ignore: this }); }
+  /** -1 or 1 when a wall is close enough to push off, else 0. */
+  wallSide() {
+    const p = this.transform.position;
+    for (const side of [-1, 1]) for (const y of [-0.4, 0.3]) if (Physics.raycast({ x: p.x, y: p.y + y, z: 0 }, { x: side, y: 0, z: 0 }, 0.4, { ignore: this })) return side;
+    return 0;
+  }
+
+  jump(speed) {
+    this.v.y = speed;
+    this.coyote = this.buffer = 0;
+    this.sprung = false;
+    this.stretch = 1;
+    this.sound('Jump', 0.5, 0.94 + Math.random() * 0.14);
+    if (this.onGround) this.puff(0, -0.7);
+  }
+  /** True when what is underneath throws the ninja back up. */
+  land(under) {
+    const hard = Mathf.clamp01(-this.v.y / 18), spring = under?.gameObject.getComponent('Bouncy');
+    this.stretch = -0.5 - hard;
+    this.sprung = false;
+    if (spring) { this.v.y = spring.power; this.sprung = true; this.stretch = 1.4; spring.squash = 1; this.sound('Boing', 0.6, 1); return true; }
+    if (hard > 0.25) { this.sound('Land', 0.3 + hard * 0.5, 1.1 - hard * 0.3); this.puff(0, -0.7); }
+    return false;
+  }
+  respawn() {
+    this.instantiate('Smoke Puff', this.transform.position);
+    this.transform.position.copy(game.checkpoint);
+    this.v.set(0, 0, 0);
+    this.instantiate('Smoke Puff', this.transform.position);
+    this.sound('Puff', 0.6, 1);
+  }
+  puff(x, y) { const p = this.transform.position; this.destroy(this.instantiate('Dust', { x: p.x + x, y: p.y + y, z: 0.2 }), 1); }
+  sound(clip, volume, pitch) { this.voice.pitch = pitch; this.voice.playOneShot(clip, volume); }
+
+  /** Moves the arms and legs to fit what the body is doing. */
+  pose(dt, want, grounded, wall) {
+    if (want && this.lock <= 0) this.facing = want;
+    const { Body, Head } = this.parts, ease = 1 - Math.exp(-16 * dt), run = grounded ? Math.abs(this.v.x) / this.speed : 0;
+    const set = (part, x, z = 0) => { const r = this.parts[part].rotation; r.x = Mathf.lerp(r.x, x, ease); r.z = Mathf.lerp(r.z, z, ease); };
+    this.rig.rotation.y = Mathf.lerp(this.rig.rotation.y, (wall ? -wall : this.facing) * 62, ease);
+    const before = Math.sin(this.stride);
+    this.stride += this.v.x * this.facing * dt * 2.6;
+    const s = Math.sin(this.stride);
+    if (grounded && run > 0.3 && before * s < 0) this.sound('Step', 0.35, 0.9 + Math.random() * 0.25);
+    if (wall) { set('Leg L', -70); set('Leg R', -28); set('Arm L', 30, 24); set('Arm R', -150, -20); set('Body', -8); } else if (!grounded) { const up = this.v.y > 0; set('Leg L', up ? -78 : -34); set('Leg R', up ? 24 : 14); set('Arm L', up ? -120 : -60, 36); set('Arm R', up ? 40 : -60, -36); set('Body', 6); } else { set('Leg L', s * 52 * run); set('Leg R', -s * 52 * run); set('Arm L', -s * 58 * run, 10); set('Arm R', s * 58 * run, -10); set('Body', run * 14); }
+    const breathe = grounded && run < 0.1 ? Math.sin(Time.time * 2.4) * 0.012 : 0;
+    this.stretch = Mathf.lerp(this.stretch, 0, 1 - Math.exp(-9 * dt));
+    const k = 1 + this.stretch * 0.2 + breathe;
+    this.rig.scale.set(1 / Math.sqrt(k), k, 1 / Math.sqrt(k));
+    Head.rotation.x = -Body.rotation.x * 0.7;
+  }
+});
+
+/** Lights up when the ninja touches it, and becomes the place to return to after a fall. */
+register(class Lantern extends Behaviour {
+  // [Range(0, 6)]
+  brightness = 2.4;
+
+  start() { this.glow = this.transform.find('Glow').getComponent('Light'); this.paper = this.transform.find('Paper'); this.level = 0; this.swing = 0; }
+  onTriggerEnter(other) {
+    if (this.lit || !other.getComponent('Ninja')) return;
+    this.lit = true;
+    this.swing = 1;
+    this.paper.getComponent('MeshRenderer').material = 'Paper Lit';
+    this.transform.find('Sparks').getComponent('ParticleSystem').play();
+    // Each lantern plays the next note of the scale.
+    const step = game.light(other.getComponent('Ninja'));
+    const tune = this.getComponent(AudioSource);
+    tune.pitch = 2 ** ([0, 2, 5, 7, 9, 12, 14, 17, 19][step - 1] / 12);
+    tune.play();
+  }
+  update(dt) {
+    if (this.lit) { this.level = Mathf.lerp(this.level, 1, 1 - Math.exp(-5 * dt)); this.glow.intensity = this.brightness * this.level * (1 + Math.sin(Time.time * 7 + this.transform.position.y) * 0.06); }
+    this.swing *= Math.exp(-1.3 * dt);
+    this.transform.rotation.z = Math.sin(Time.time * 1.1 + this.transform.position.y) * 2 + Math.sin(Time.time * 9) * this.swing * 16;
+  }
+});
+
+/** Carries the ninja back and forth. */
+register(class Lift extends Behaviour {
+  // [Tooltip("How far it goes from where it is placed")]
+  travel = new Vector3(2, 0, 0);
+  // [Tooltip("Seconds from one end to the other")]
+  seconds = 3;
+
+  awake() { this.home = this.transform.position.clone(); this.step = new Vector3(); }
+  update() {
+    const k = (1 - Math.cos((Time.time / this.seconds) * Math.PI)) / 2, to = this.home.clone().addScaledVector(this.travel, k);
+    this.step.copy(to).sub(this.transform.position);
+    this.transform.position.copy(to);
+  }
+});
+
+/** Throws the ninja into the air. */
+register(class Bouncy extends Behaviour {
+  power = 17.5;
+  awake() { this.squash = 0; }
+  update(dt) { this.squash *= Math.exp(-7 * dt); this.transform.scale.y = 1 - Math.sin(this.squash * 9) * 0.35 * this.squash; }
+});
+
+/** The end of the climb. */
+register(class Bell extends Behaviour {
+  onTriggerEnter(other) {
+    if (!other.getComponent('Ninja') || !game.finish()) return;
+    this.getComponent('Animation').play();
+    this.getComponent(AudioSource).play();
+    this.transform.find('Rings').getComponent('ParticleSystem').play();
+  }
+});
+
+/** Keeps the score, the clock and the way back after a fall. */
+register(class Climb extends Behaviour {
+  // [Tooltip("Metres you can drop below the last lantern before going back to it")]
+  fallLimit = 7.5;
+
+  awake() { game = this; this.playing = true; this.started = false; this.lit = 0; this.clock = 0; }
+  start() {
+    this.checkpoint = this.find('Ninja').transform.position.clone();
+    this.total = this.findObjectsOfType('Lantern').length;
+    $('lamps').innerHTML = '<i></i>'.repeat(this.total);
+    $('end').classList.remove('on');
+    $('hud').classList.add('on');
+  }
+  begin() { this.started = true; }
+  light(ninja) {
+    this.lit++;
+    if (ninja.ledge.y > this.checkpoint.y) this.checkpoint.copy(ninja.ledge);
+    this.fresh = true;
+    $('lamps').children[this.lit - 1].className = 'lit';
+    $('lamps').setAttribute('aria-label', `${this.lit} of ${this.total} lanterns lit`);
+    return this.lit;
+  }
+  /** A lantern lit in mid-air counts for the next ledge up. */
+  stood(at) { if (this.fresh && at.y > this.checkpoint.y + 0.5) { this.checkpoint.copy(at); this.fresh = false; } }
+  finish() {
+    if (!this.playing) return false;
+    this.playing = false;
+    const all = this.lit === this.total, best = PlayerPrefs.get('lanterns-best', null), better = all && (best === null || this.clock < best);
+    if (better) PlayerPrefs.set('lanterns-best', this.clock);
+    $('result').textContent = all ? 'Every lantern lit' : `${this.lit} of ${this.total} lanterns`;
+    $('best').textContent = !all ? 'The dark ones are still waiting.' : better ? `${time(this.clock)}, your best climb yet` : `${time(this.clock)}. Best ${time(best)}`;
+    $('end').classList.add('on');
+    return true;
+  }
+  update(dt) {
+    if (this.playing && this.started) this.clock += dt;
+    $('time').textContent = time(this.clock);
+    if (Input.getKeyDown('r')) SceneManager.reload();
+  }
+});
+const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** Shows the roof first, then follows the ninja up the alley. */
+register(class FollowCamera extends Behaviour {
+  target = null;
+  distance = 13;
+  // [Tooltip("Metres of alley that must stay in view on narrow screens")]
+  alleyWidth = 7.6;
+  // [Tooltip("Seconds spent showing the goal at the start")]
+  intro = 1.6;
+
+  start() { this.camera = this.getComponent('Camera'); this.t = 0; this.lead = 0; }
+  lateUpdate(dt) {
+    const p = this.transform.position, to = this.target.transform.position, body = this.target.getComponent('Ninja'), half = Math.tan((this.camera.fieldOfView * Math.PI) / 360);
+    this.t += dt;
+    if (game.started) this.t = Math.max(this.t, this.intro);
+    this.lead = Mathf.lerp(this.lead, Mathf.clamp(body.v.y * 0.14, -2, 1.2), 1 - Math.exp(-3 * dt));
+    const far = Math.max(this.distance, this.alleyWidth / (2 * half * (innerWidth / innerHeight))), end = !game.playing;
+    const wantY = this.t < this.intro ? 33.4 : end ? 34.4 : Math.max(2.9, to.y + 1 + this.lead), wantX = end ? 1.2 : to.x * 0.28, wantZ = end ? far * 1.25 : far;
+    const k = 1 - Math.exp(-(this.t < this.intro + 1.6 ? 2.6 : end ? 1.6 : 6) * dt);
+    p.set(Mathf.lerp(p.x, wantX, k), Mathf.lerp(p.y, wantY, k), Mathf.lerp(p.z, wantZ, k));
+  }
+});
+
+/** Says something else on phones. */
+register(class Hint extends Behaviour {
+  touch = '';
+  start() { if (this.touch && matchMedia('(pointer: coarse)').matches) this.getComponent('TextMesh').text = this.touch; }
+});
+
+// On-screen buttons act as keys.
+for (const b of document.querySelectorAll('.pad button')) {
+  const set = (on) => (b.dataset.axis ? Input.setVirtual('Horizontal', on ? Number(b.dataset.axis) : 0) : Input.setVirtual('Jump', on));
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(true); });
+  for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(e, () => set(false));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+$('again').addEventListener('click', () => SceneManager.reload());
+</script>
+</body>
+</html>

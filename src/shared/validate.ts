@@ -157,6 +157,8 @@ type Add = (s: Diagnostic['severity'], from: number, to: number, message: string
 
 /** Components that parse fine but don't work together. */
 function checkCombination(n: MNode, add: Add): void {
+  // Inside a prefab instance only the differences are written, so what is missing here is in the prefab.
+  for (let p: MNode | null = n; p; p = p.parent) if (getAttr(p, 'prefab')) return;
   const has = (t: string) => n.children.find((c) => c.tag === t), name = getAttr(n, 'name') ?? 'this object';
   const r = has('MeshRenderer'), f = has('MeshFilter'), rb = has('Rigidbody'), mc = has('MeshCollider');
   if (r && !f) add('warning', r.start, r.nameEnd, `"${name}" has a MeshRenderer but no MeshFilter, so there is nothing to draw.`);

@@ -130,6 +130,15 @@ export class Transform {
     return cur?.transform ?? null;
   }
   [Symbol.iterator]() { return this.children[Symbol.iterator](); }
+
+  // In Unity a Transform is a component too, so these work from either.
+  get name(): string { return this.gameObject.name; }
+  get tag(): string { return this.gameObject.tag; }
+  getComponent<T extends Component>(t: ComponentClass<T> | string) { return this.gameObject.getComponent<T>(t); }
+  getComponents<T extends Component>(t: ComponentClass<T> | string) { return this.gameObject.getComponents<T>(t); }
+  getComponentInChildren<T extends Component>(t: ComponentClass<T> | string) { return this.gameObject.getComponentInChildren<T>(t); }
+  getComponentsInChildren<T extends Component>(t: ComponentClass<T> | string) { return this.gameObject.getComponentsInChildren<T>(t); }
+  getComponentInParent<T extends Component>(t: ComponentClass<T> | string) { return this.gameObject.getComponentInParent<T>(t); }
 }
 
 export type ComponentClass<T extends Component = Component> = (abstract new (...a: any[]) => T) & { typeName?: string };
