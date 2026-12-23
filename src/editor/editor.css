@@ -161,8 +161,9 @@ textarea.in { height: auto; min-height: 50px; resize: vertical; line-height: 15p
 /* Animation window */
 .anim { flex: 1 1 0; display: flex; min-height: 0; } .anim .props { width: 240px; flex: none; border-right: 1px solid var(--window-border); overflow: auto; } .anim .time { flex: 1 1 0; position: relative; overflow: hidden; background: #2E2E2E; touch-action: none; }
 
+@media (max-width: 900px) { .toolbar .tx { display: none; } }
 @media (max-width: 760px) {
-  .toolbar { grid-template-columns: auto auto 1fr; overflow-x: auto; scrollbar-width: none; gap: 14px; } .toolbar::-webkit-scrollbar { display: none; } .menubar { overflow-x: auto; scrollbar-width: none; } .menubar::-webkit-scrollbar { display: none; } .menubar .title { display: none; }
-  .strip { height: 28px; overflow-x: auto; } .tr { height: 24px; } .tb { height: 26px; min-width: 38px; } .toolbar { height: 38px; } .mi { height: 30px; } .pi { height: 28px; }
+  .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 5px 8px; gap: 6px 10px; } .toolbar .side, .toolbar .side.r { gap: 8px; } .menubar { overflow-x: auto; scrollbar-width: none; } .menubar::-webkit-scrollbar { display: none; } .menubar .title { display: none; }
+  .strip { height: 28px; overflow-x: auto; } .tr { height: 24px; } .tb { height: 28px; min-width: 38px; } .toolbar { height: auto; } .mi { height: 30px; } .pi { height: 28px; }
 }
 @media (prefers-reduced-motion: no-preference) { .pop .slide { transition: transform .12s ease-out; } }

@@ -140,7 +140,7 @@ export function CodeWindow() {
     extensions: [
       lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), foldGutter({ openText: '\u25be', closedText: '\u25b8' }), codeFolding(), drawSelection(), EditorState.allowMultipleSelections.of(true), indentOnInput(), syntaxHighlighting(colours), bracketMatching(), closeBrackets(),
       autocompletion({ activateOnTyping: true, override: undefined, icons: false }), EditorState.languageData.of(() => [{ autocomplete: sceneComplete }]), rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(), search({ top: true }), lintGutter(), picked, swatches,
-      keymap.of([{ key: 'Mod-z', run: () => { ed.undo(); return true; }, preventDefault: true }, { key: 'Mod-Shift-z', run: () => { ed.redo(); return true; }, preventDefault: true }, { key: 'Mod-y', run: () => { ed.redo(); return true; }, preventDefault: true }, ...closeBracketsKeymap, ...completionKeymap, ...searchKeymap.filter((k) => k.key !== 'Mod-Alt-g'), ...foldKeymap, ...defaultKeymap.filter((k) => !['Mod-/', 'Shift-Alt-a'].includes(k.key ?? '') || true), indentWithTab]),
+      keymap.of([{ key: 'Mod-z', run: () => { ed.undo(); return true; }, preventDefault: true }, { key: 'Mod-Shift-z', run: () => { ed.redo(); return true; }, preventDefault: true }, { key: 'Mod-y', run: () => { ed.redo(); return true; }, preventDefault: true }, ...closeBracketsKeymap, ...completionKeymap, ...searchKeymap.filter((k) => k.key !== 'Mod-Alt-g'), ...foldKeymap, ...defaultKeymap, indentWithTab]),
       langOf(p), theme, wrap.current.of(ed.prefs.wrap ? EditorView.lineWrapping : []),
       EditorView.contentAttributes.of({ 'aria-label': 'Code', spellcheck: 'false' }),
       EditorView.updateListener.of((u) => {

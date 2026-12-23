@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ed, type LogEntry } from '../../core/editor.ts';
 import { Icon } from '../icons.tsx';
 import { openMenu } from '../overlay.tsx';
-import { useEd } from '../hooks.ts';
+import { useEd, hold } from '../hooks.ts';
 import { dock } from '../dock.tsx';
 import { lineOffset } from '../../../shared/markup.ts';
 
@@ -28,7 +28,7 @@ export function ConsoleWindow() {
   return <>
     <div class="tbar"><button onClick={() => ed.clearConsole()}>Clear</button><button aria-label="Clear options" onClick={(e) => openMenu([{ label: 'Clear on Play', checked: p.clearOnPlay, run: () => ed.pref('clearOnPlay', !p.clearOnPlay) }], e.currentTarget)}><Icon name="down" size={10} /></button>
       <button class={p.collapse ? 'on' : ''} aria-pressed={p.collapse} onClick={() => ed.pref('collapse', !p.collapse)}>Collapse</button><button class={p.errorPause ? 'on' : ''} aria-pressed={p.errorPause} title="Pause the game when an error happens" onClick={() => ed.pref('errorPause', !p.errorPause)}>Error Pause</button>
-      <span class="sp" /><label class="search" style={{ maxWidth: 260 }}><Icon name="search" size={12} /><input aria-label="Search the console" value={q} onInput={(e) => setQ(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} /></label>{count('showLog', 'log', c.log, 'messages')}{count('showWarn', 'warn', c.warn, 'warnings')}{count('showError', 'error', c.error, 'errors')}</div>
+      <span class="sp" /><label class="search" style={{ maxWidth: 260 }}><Icon name="search" size={12} /><input aria-label="Search the console" value={q} onInput={(e) => setQ(e.currentTarget.value)} onKeyDown={hold} /></label>{count('showLog', 'log', c.log, 'messages')}{count('showWarn', 'warn', c.warn, 'warnings')}{count('showError', 'error', c.error, 'errors')}</div>
     <div class="logs" ref={box} tabIndex={0} role="log" onKeyDown={key} onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollTop + el.clientHeight > el.scrollHeight - 8; setScroll({ y: el.scrollTop, h: el.clientHeight }); }}>
       <div style={{ height: list.length * H }} />
       {list.slice(first, first + Math.ceil(scroll.h / H) + 6).map(({ l, n }, k) => <div key={l.id} class={`lg ${(first + k) % 2 ? 'alt' : ''} ${sel === l.id ? 'sel' : ''}`} style={{ top: (first + k) * H, height: H }} onPointerDown={() => { setSel(l.id); }} onDblClick={() => openLog(l)}><Icon name={l.level} /><div class="tx"><div>{l.time ? `[${new Date(l.time).toLocaleTimeString([], { hour12: false })}] ` : ''}{l.text.split('\n')[0]}</div><div>{l.at ? `${l.at.path}:${l.at.line}` : l.source === 'editor' ? 'Editor' : l.stack.split('\n')[0] ?? ''}</div></div>{n > 1 && <span class="n">{n}</span>}</div>)}

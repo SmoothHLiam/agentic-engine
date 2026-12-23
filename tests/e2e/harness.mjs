@@ -14,7 +14,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 async function fileFor(url) {
   const u = new URL(url, 'http://x');
   let p = decodeURIComponent(u.pathname);
-  const from = p.startsWith('/fixtures/') ? [path.join(ROOT, 'tests/e2e'), p] : p.startsWith('/node_modules/') ? [ROOT, p] : [path.join(ROOT, 'docs'), p.replace(/^\/agentic-engine/, '') || '/'];
+  const from = p.startsWith('/fixtures/') ? [path.join(ROOT, 'tests/e2e'), p] : p.startsWith('/node_modules/') ? [ROOT, p] : [path.resolve(ROOT, process.env.AE_OUT || 'docs'), p.replace(/^\/agentic-engine/, '') || '/'];
   let f = path.join(from[0], path.normalize(from[1]));
   if (f.endsWith('/')) f += 'index.html';
   return { body: await readFile(f), type: TYPES[path.extname(f)] ?? 'application/octet-stream' };
@@ -48,7 +48,7 @@ export async function routeCdn(ctx) {
 export async function launch(o = {}) {
   const { chromium } = require('playwright');
   await mkdir(OUT, { recursive: true });
-  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', ...(o.args ?? [])] });
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--disable-component-update', '--disable-background-networking', ...(o.args ?? [])] });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...(o.context ?? {}) });
   await routeCdn(ctx);
   return { browser, ctx };

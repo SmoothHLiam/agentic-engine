@@ -8,7 +8,8 @@ import { gzipSync } from 'node:zlib';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-const OUT = 'docs';
+/** AE_OUT builds a second copy somewhere else, for testing a change beside the published site. */
+const OUT = process.env.AE_OUT || 'docs', PUBLISH = OUT === 'docs';
 const RUNTIME = `${OUT}/runtime/1`;
 const args = new Set(process.argv.slice(2));
 const dev = args.has('--watch');
@@ -34,19 +35,21 @@ const packWasm = {
   },
 };
 
-const base = { bundle: true, minify: !dev, target: 'es2022', logLevel: 'warning', legalComments: 'none', define: { __PHYSICS_URL__: '""' }, sourcemap: false };
+/** Kept at the top of everything pages load, because exported pages carry this code with them. */
+const notice = `/*! Agentic Engine, with three.js (MIT), Rapier (Apache-2.0) and fflate (MIT). Licences: https://smoothhliam.github.io/agentic-engine/licenses.txt */`;
+const base = { bundle: true, metafile: true, minify: !dev, target: 'es2022', logLevel: 'warning', legalComments: 'none', define: { __PHYSICS_URL__: '""' }, sourcemap: false };
 
 const jobs = [
-  { entryPoints: ['node_modules/three/build/three.module.js'], outfile: `${RUNTIME}/three.js`, format: 'esm' },
-  { entryPoints: ['src/runtime/index.ts'], outfile: `${RUNTIME}/agentic-engine.js`, format: 'esm', plugins: [threeExternal] },
-  { entryPoints: ['src/runtime/physics-backend.ts'], outfile: `${RUNTIME}/physics.js`, format: 'esm', plugins: [packWasm] },
-  { entryPoints: ['src/runtime/standalone.ts'], outfile: `${RUNTIME}/standalone.js`, format: 'iife', logOverride: { 'empty-import-meta': 'silent' } },
-  { entryPoints: ['src/runtime/standalone-physics.ts'], outfile: `${RUNTIME}/standalone-physics.js`, format: 'iife', plugins: [packWasm] },
+  { entryPoints: ['node_modules/three/build/three.module.js'], outfile: `${RUNTIME}/three.js`, format: 'esm', banner: { js: notice } },
+  { entryPoints: ['src/runtime/index.ts'], outfile: `${RUNTIME}/agentic-engine.js`, format: 'esm', banner: { js: notice }, plugins: [threeExternal] },
+  { entryPoints: ['src/runtime/physics-backend.ts'], outfile: `${RUNTIME}/physics.js`, format: 'esm', banner: { js: notice }, plugins: [packWasm] },
+  { entryPoints: ['src/runtime/standalone.ts'], outfile: `${RUNTIME}/standalone.js`, format: 'iife', banner: { js: notice }, logOverride: { 'empty-import-meta': 'silent' } },
+  { entryPoints: ['src/runtime/standalone-physics.ts'], outfile: `${RUNTIME}/standalone-physics.js`, format: 'iife', banner: { js: notice }, plugins: [packWasm] },
   ...(existsSync('src/bridge/bridge.ts') ? [{ entryPoints: ['src/bridge/bridge.ts'], outfile: `${OUT}/editor/bridge.js`, format: 'iife', minify: true, supported: { 'template-literal': false } }] : []),
   { entryPoints: ['src/bridge/files.ts'], outfile: `${OUT}/editor/files.js`, format: 'iife', minify: true, supported: { 'template-literal': false } },
   ...(existsSync('src/bridge/overrides.ts') ? [{ entryPoints: ['src/bridge/overrides.ts'], outfile: `${OUT}/editor/overrides.js`, format: 'iife', minify: true, supported: { 'template-literal': false } }] : []),
   ...(existsSync('src/editor/main.tsx') ? [{ entryPoints: ['src/editor/main.tsx'], outdir: `${OUT}/editor`, entryNames: 'editor', chunkNames: 'chunks/[name]-[hash]', splitting: true, format: 'esm', jsx: 'automatic', jsxImportSource: 'preact', external: ['../fonts/*'] }] : []),
-  ...(existsSync('src/cli/validate.ts') ? [{ entryPoints: ['src/cli/validate.ts'], outfile: 'skills/agentic-engine/scripts/validate.mjs', format: 'esm', platform: 'node', minify: false, banner: { js: '// Built from src/cli/validate.ts in the agentic-engine repository. Edit that file, then run `npm run build`.' } }] : []),
+  ...(PUBLISH && existsSync('src/cli/validate.ts') ? [{ entryPoints: ['src/cli/validate.ts'], outfile: 'skills/agentic-engine/scripts/validate.mjs', format: 'esm', platform: 'node', minify: false, banner: { js: '// Built from src/cli/validate.ts in the agentic-engine repository. Edit that file, then run `npm run build`.' } }] : []),
 ];
 
 async function copyStatic() {
@@ -58,6 +61,20 @@ async function copyStatic() {
   if (existsSync('samples')) await cp('samples', `${OUT}/samples`, { recursive: true });
   await writeFile(`${OUT}/.nojekyll`, '');
 }
+
+/** Every package that ended up in the site, with the licence it came with. */
+async function licences(results) {
+  const names = new Set(['inter-ui', '@fontsource/roboto-mono']);
+  for (const r of results) for (const f of Object.keys(r.metafile.inputs)) { const m = /node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(f); if (m) names.add(m[1]); }
+  const parts = [];
+  for (const n of [...names].sort()) {
+    const dir = `node_modules/${n}`, p = JSON.parse(readFileSync(`${dir}/package.json`, 'utf8')), file = (await readdir(dir)).find((f) => /^licen[cs]e/i.test(f));
+    parts.push(`${'='.repeat(78)}\n${p.name} ${p.version}  (${p.license ?? 'see below'})\n${typeof p.homepage === 'string' ? p.homepage + '\n' : ''}${'='.repeat(78)}\n\n${readFileSync(file ? `${dir}/${file}` : p.license === 'Apache-2.0' ? 'node_modules/typescript/LICENSE' : missing(n), 'utf8').trim()}\n`);
+  }
+  await writeFile(`${OUT}/licenses.txt`, `Agentic Engine is built with the open source software and fonts below.\n\n${parts.join('\n')}`);
+}
+// Rapier's package names its licence without including it. TypeScript carries the same Apache text.
+const missing = (n) => { throw new Error(`${n} has no licence file. Add its text to licences() in build.mjs.`); };
 
 async function sizes() {
   for (const d of [RUNTIME, `${OUT}/editor`]) {
@@ -86,8 +103,8 @@ await copyStatic();
 if (dev) {
   for (const j of jobs) { const c = await esbuild.context({ ...base, ...j }); await c.watch(); }
 } else {
-  await Promise.all(jobs.map((j) => esbuild.build({ ...base, ...j })));
-  if (existsSync('src/cli/docs.ts')) { await esbuild.build({ ...base, entryPoints: ['src/cli/docs.ts'], outfile: 'node_modules/.cache/ae-docs.mjs', format: 'esm', platform: 'node', minify: false }); await (await import(path.resolve('node_modules/.cache/ae-docs.mjs'))).default(); }
+  await licences(await Promise.all(jobs.map((j) => esbuild.build({ ...base, ...j }))));
+  if (PUBLISH && existsSync('src/cli/docs.ts')) { await esbuild.build({ ...base, entryPoints: ['src/cli/docs.ts'], outfile: 'node_modules/.cache/ae-docs.mjs', format: 'esm', platform: 'node', minify: false }); await (await import(path.resolve('node_modules/.cache/ae-docs.mjs'))).default(); }
   await sizes();
 }
 if (args.has('--serve')) serve(Number(process.env.PORT) || 5173);

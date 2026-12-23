@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Yard</title>
+<script type="importmap">{ "imports": { "three": "https://smoothhliam.github.io/agentic-engine/runtime/1/three.js", "agentic-engine": "https://smoothhliam.github.io/agentic-engine/runtime/1/agentic-engine.js" } }</script>
+<style>body { margin: 0; }</style>
+</head>
+<body>
+<script type="text/ae-scene">
+<scene name="Yard">
+  <assets>
+    <material name="Red" color="#CC3322"/>
+    <material name="Blue" color="#2255CC"/>
+    <prefab name="Post">
+      <object name="Post">
+        <object name="Pole" position="0 1 0" scale="0.2 1 0.2"><MeshFilter mesh="cylinder"/><MeshRenderer material="Red"/></object>
+        <object name="Knob" position="0 2.1 0" scale="0.4 0.4 0.4"><MeshFilter mesh="sphere"/><MeshRenderer material="Blue"/></object>
+      </object>
+    </prefab>
+  </assets>
+  <object name="Main Camera" tag="MainCamera" position="0 3 10" rotation="-10 0 0"><Camera/></object>
+  <object name="Sun" rotation="-50 30 0"><Light type="directional"/></object>
+  <object name="Floor" static="true"><MeshFilter mesh="plane"/><MeshRenderer/><MeshCollider/></object>
+  <object name="Box" position="-2 0.5 0"><MeshFilter mesh="cube"/><MeshRenderer material="Red"/><BoxCollider/></object>
+  <object name="Ball" position="0 0.5 0"><MeshFilter mesh="sphere"/><MeshRenderer material="Blue"/><SphereCollider/></object>
+  <object name="Group">
+    <object name="Inner" position="1 0 0"/>
+  </object>
+  <object prefab="Post" name="Post 1" position="2 0 0"/>
+  <object prefab="Post" name="Post 2" position="3.5 0 0"/>
+  <object name="Spawner" position="0 4 0"><Spawner prefab="Post"/></object>
+</scene>
+</script>
+<script type="module">
+import { Behaviour, Time, register } from 'agentic-engine';
+
+/** Makes a post now and then. */
+register(class Spawner extends Behaviour {
+  // [Range(0.1, 5)]
+  every = 0.5;
+  prefab = null;
+  limit = 3;
+  made = 0;
+  start() { this.wait = 0; console.log('Spawner ready'); }
+  update() {
+    this.transform.position.x = Math.sin(Time.time * 3) * 2;
+    this.wait -= Time.deltaTime;
+    if (this.wait > 0 || this.made >= this.limit) return;
+    this.wait = this.every;
+    this.made++;
+    this.instantiate(this.prefab, { x: this.made, y: 0, z: -3 });
+  }
+});
+</script>
+</body>
+</html>

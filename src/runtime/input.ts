@@ -12,7 +12,6 @@ export class InputSystem {
   private released = new Set<string>();
   private smooth: Record<string, number> = {};
   private canvas: HTMLElement | null = null;
-  private lastPos: { x: number; y: number } | null = null;
   /** Mouse position in pixels from the bottom left. */
   mousePosition = new THREE.Vector2();
   /** Mouse movement this frame, in pixels. Works while the pointer is locked. */
@@ -59,7 +58,7 @@ export class InputSystem {
   }
   private press(n: string) { if (!this.down.has(n)) this.pressed.add(n); this.down.add(n); }
   private lift(n: string) { if (this.down.delete(n)) this.released.add(n); }
-  private place(e: PointerEvent): void { const r = this.canvas!.getBoundingClientRect(); this.mousePosition.set(e.clientX - r.left, r.height - (e.clientY - r.top)); this.lastPos = { x: e.clientX, y: e.clientY }; }
+  private place(e: PointerEvent): void { const r = this.canvas!.getBoundingClientRect(); this.mousePosition.set(e.clientX - r.left, r.height - (e.clientY - r.top)); }
   private touch(e: PointerEvent, phase: any): void {
     const r = this.canvas!.getBoundingClientRect(), p = new THREE.Vector2(e.clientX - r.left, r.height - (e.clientY - r.top)), t = this.touches.find((x) => x.id === e.pointerId);
     if (t) { t.delta.add(p.clone().sub(t.position)); t.position.copy(p); t.phase = phase; } else if (phase === 'began') this.touches.push({ id: e.pointerId, position: p, delta: new THREE.Vector2(), phase });

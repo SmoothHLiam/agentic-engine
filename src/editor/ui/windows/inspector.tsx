@@ -7,7 +7,7 @@ import { ASSETS, COMPONENTS, DEFAULT_LAYERS, DEFAULT_TAGS, SETTINGS, assetDef, c
 import { formatValue, nicify, sameValue, type PropDef } from '../../../shared/values.ts';
 import { Icon } from '../icons.tsx';
 import { ask, openMenu, openPopup, SEP, type MenuItem } from '../overlay.tsx';
-import { useEd } from '../hooks.ts';
+import { useEd, hold } from '../hooks.ts';
 import { AssetField, Check, Fold, PropField, Row, Select, Text, Thumb, Vec, closed, kindLabel, mergeKey } from '../fields.tsx';
 import { addComponent, copyForClaude, edit, newScript, tweak } from '../../core/commands.ts';
 import type { LiveBackend } from '../../core/live.ts';
@@ -68,7 +68,7 @@ function NodeInspector({ nodes }: { nodes: GNode[] }) {
 
 function NameField({ n, multi, set }: { n: GNode; multi: boolean; set(v: string): void }) {
   const [t, setT] = useState<string | null>(null), go = (v: string) => { if (v.trim() && v !== n.name) set(v.trim()); setT(null); };
-  return <input class="in b" aria-label="Name" value={t ?? (multi && !ed.nodes.every((x) => x.name === n.name) ? '—' : n.name)} onFocus={(e) => { setT(n.name); e.currentTarget.select(); }} onInput={(e) => setT(e.currentTarget.value)} onBlur={(e) => { if (t !== null) go(e.currentTarget.value); }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setT(null); e.currentTarget.value = n.name; e.currentTarget.blur(); } }} />;
+  return <input class="in b" aria-label="Name" value={t ?? (multi && !ed.nodes.every((x) => x.name === n.name) ? '—' : n.name)} onFocus={(e) => { setT(n.name); e.currentTarget.select(); }} onInput={(e) => setT(e.currentTarget.value)} onBlur={(e) => { if (t !== null) go(e.currentTarget.value); }} onKeyDown={(e) => { hold(e); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setT(null); e.currentTarget.value = n.name; e.currentTarget.blur(); } }} />;
 }
 
 /** What the page's own code does with this object, and what is saved outside it. */
@@ -167,7 +167,7 @@ function AddList({ close, ids }: { close(): void; ids: string[] }) {
   const list: It[] = q ? all.filter((x) => x.label.toLowerCase().replace(/ /g, '').includes(q.toLowerCase().replace(/ /g, ''))) : cat === null ? [...cats, 'Scripts'].map((c) => ({ label: c, sub: true, run: () => { setCat(c); setHot(0); } })) : cat === 'Scripts' ? [...scripts, ...fresh] : COMPONENTS.filter((c) => c.category === cat).map((c) => ({ label: nicify(c.type), icon: c.icon, run: () => add(c.type) }));
   useEffect(() => { input.current!.focus(); }, [cat]);
   useEffect(() => { box.current?.querySelector('.hot')?.scrollIntoView({ block: 'nearest' }); }, [hot]);
-  return <><div class="tbar"><label class="search"><Icon name="search" size={12} /><input ref={input} aria-label="Search components" placeholder="Search" value={q} onInput={(e) => { setQ(e.currentTarget.value); setHot(0); }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'ArrowDown') { e.preventDefault(); setHot((h) => Math.min(list.length - 1, h + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setHot((h) => Math.max(0, h - 1)); } else if (e.key === 'Enter' || (e.key === 'ArrowRight' && list[hot]?.sub)) list[hot]?.run(); else if (e.key === 'ArrowLeft' && cat !== null && !q) { setCat(null); setHot(0); } else if (e.key === 'Escape') { if (q) setQ(''); else close(); } }} /></label></div>
+  return <><div class="tbar"><label class="search"><Icon name="search" size={12} /><input ref={input} aria-label="Search components" placeholder="Search" value={q} onInput={(e) => { setQ(e.currentTarget.value); setHot(0); }} onKeyDown={(e) => { hold(e); if (e.key === 'ArrowDown') { e.preventDefault(); setHot((h) => Math.min(list.length - 1, h + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setHot((h) => Math.max(0, h - 1)); } else if (e.key === 'Enter' || (e.key === 'ArrowRight' && list[hot]?.sub)) list[hot]?.run(); else if (e.key === 'ArrowLeft' && cat !== null && !q) { setCat(null); setHot(0); } else if (e.key === 'Escape') { if (q) setQ(''); else close(); } }} /></label></div>
     <div class="phead">{cat !== null && !q && <button class="bk" aria-label="Back" onClick={() => { setCat(null); setHot(0); }}><Icon name="chevron" size={12} class="flip" /></button>}{q ? 'Search' : cat ?? 'Component'}</div>
     <div class="plist" ref={box} role="listbox">{list.map((x, i) => <button key={x.label + i} class={`pi ${i === hot ? 'hot' : ''}`} role="option" aria-selected={i === hot} onPointerEnter={() => setHot(i)} onClick={x.run}>{x.icon && <Icon name={x.icon} size={14} />}<span class="clip">{x.label}</span>{x.sub && <span class="ar"><Icon name="chevron" size={11} /></span>}</button>)}{!list.length && <div class="empty">Nothing matches.</div>}</div></>;
 }
@@ -201,7 +201,7 @@ function AssetInspector({ list }: { list: AssetRef[] }) {
   const rename = (v: string) => { setName(null); if (v.trim() && v !== a.name) edit(() => { if (n.assetEl({ kind: a.kind, name: v.trim() })) { ed.notify(`There is already a ${kindLabel(a.kind).toLowerCase()} called "${v.trim()}".`, 'warn'); return; } n.renameAsset(a, v.trim()); ed.setSelection({ kind: 'asset', list: [{ kind: a.kind, name: v.trim() }] }); }); };
   const users = n.usersOf(a), mixedKinds = list.some((x) => x.kind !== a.kind);
   return <><div class="insp">
-    <div class="head" style={{ gridTemplateColumns: '40px 1fr' }}><div class="big"><Thumb kind={a.kind} name={a.name} size={30} icon={def.icon} /></div><div><div class="l1">{list.length > 1 ? <b>{list.length} assets</b> : <input class="in b" aria-label="Asset name" value={name ?? a.name} onFocus={() => setName(a.name)} onInput={(e) => setName(e.currentTarget.value)} onBlur={(e) => rename(e.currentTarget.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />}</div><div class="l2 dim">{kindLabel(a.kind)}</div></div></div>
+    <div class="head" style={{ gridTemplateColumns: '40px 1fr' }}><div class="big"><Thumb kind={a.kind} name={a.name} size={30} icon={def.icon} /></div><div><div class="l1">{list.length > 1 ? <b>{list.length} assets</b> : <input class="in b" aria-label="Asset name" value={name ?? a.name} onFocus={() => setName(a.name)} onInput={(e) => setName(e.currentTarget.value)} onBlur={(e) => rename(e.currentTarget.value)} onKeyDown={(e) => { hold(e); if (e.key === 'Enter') e.currentTarget.blur(); }} />}</div><div class="l2 dim">{kindLabel(a.kind)}</div></div></div>
     <div class="cbody" style={{ paddingTop: 8 }}>
       {mixedKinds ? <div class="dim">Different kinds of asset are selected.</div> : <>{assetFields(a, list)}{a.kind === 'prefab' && <PrefabInfo name={a.name} />}{a.kind === 'animation' && <><Row label="Curves"><span class="dim">{el.children.length}</span></Row><button class="btn" onClick={() => dock.show('animation')}>Open in Animation Window</button></>}{a.kind === 'audio' && <AudioTest a={a} />}</>}
       {!mixedKinds && <Row label="Used by"><button class="btn" disabled={!users.length} onClick={() => ed.select(users)}>{users.length ? `${users.length} object${users.length > 1 ? 's' : ''}` : 'Nothing'}</button></Row>}

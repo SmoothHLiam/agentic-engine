@@ -6,7 +6,7 @@ import { SHAPES, assetDef, ASSETS } from '../../shared/schema.ts';
 import { ed } from '../core/editor.ts';
 import { Icon } from './icons.tsx';
 import { openMenu, openPopup, type MenuItem } from './overlay.tsx';
-import { startScrub } from './hooks.ts';
+import { startScrub, hold } from './hooks.ts';
 import { useDrop, type Payload } from './dnd.tsx';
 import { thumbnail } from '../scene/previews.ts';
 import { dock } from './dock.tsx';
@@ -24,13 +24,18 @@ export function Row({ label, tip, ov, bad, indent, top, onLabelDown, menu, child
 const step = (v: number) => Math.max(1, Math.sqrt(Math.abs(v))) * 0.03;
 
 export interface NumProps { value: number; onChange(v: number, merge?: string): void; min?: number; max?: number; int?: boolean; mixed?: boolean; label?: string; class?: string; digits?: number }
+/** The first click selects everything, ready to be typed over. Later clicks place the caret. */
+const takeAll = (e: MouseEvent) => { const t = e.currentTarget as HTMLInputElement; if (e.button || document.activeElement === t) return; e.preventDefault(); t.focus(); t.select(); };
+/** Undo in a field undoes the last change to the scene, not the last letter. */
+const undoKey = (e: KeyboardEvent): boolean => { const k = e.key.toLowerCase(); if (!(e.ctrlKey || e.metaKey) || (k !== 'z' && k !== 'y')) return false; e.preventDefault(); if (k === 'y' || e.shiftKey) ed.redo(); else ed.undo(); return true; };
+
 /** A number box. Accepts arithmetic, and arrow keys nudge it. */
 export function Num({ value, onChange, min = -Infinity, max = Infinity, int, mixed, label, digits = 5 }: NumProps) {
   const [text, setText] = useState<string | null>(null), merge = useRef(''), start = useRef(value), clamp = (n: number) => { const c = Math.min(max, Math.max(min, n)); return int ? Math.round(c) : c; };
   const commit = (s: string) => { const n = evalMath(s, start.current); if (n !== null && clamp(n) !== value) onChange(clamp(n), merge.current); };
-  return <input class="in" inputMode="decimal" aria-label={label} value={text ?? (mixed ? '—' : fmt(value, digits))} onFocus={(e) => { merge.current = mergeKey(); start.current = value; setText(mixed ? '' : fmt(value, digits)); const t = e.currentTarget; requestAnimationFrame(() => t.select()); }}
+  return <input class="in" inputMode="decimal" aria-label={label} value={text ?? (mixed ? '—' : fmt(value, digits))} onFocus={(e) => { merge.current = mergeKey(); start.current = value; setText(mixed ? '' : fmt(value, digits)); e.currentTarget.select(); }} onMouseDown={takeAll}
     onInput={(e) => { setText(e.currentTarget.value); if (/^-?\d*\.?\d+$/.test(e.currentTarget.value.trim())) commit(e.currentTarget.value); }} onBlur={(e) => { commit(e.currentTarget.value); setText(null); ed.project.seal(); }}
-    onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { commit(e.currentTarget.value); e.currentTarget.select(); setText(null); requestAnimationFrame(() => setText(null)); } else if (e.key === 'Escape') { onChange(start.current, merge.current); setText(null); e.currentTarget.blur(); } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); const d = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1) * (int ? 1 : Math.abs(value) < 2 && max <= 1 ? 0.05 : 1), n = clamp(Math.round((value + d) * 1e5) / 1e5); setText(fmt(n, digits)); onChange(n, merge.current); } }} />;
+    onKeyDown={(e) => { hold(e); if (undoKey(e)) { setText(null); merge.current = mergeKey(); } else if (e.key === 'Enter') { commit(e.currentTarget.value); e.currentTarget.select(); setText(null); requestAnimationFrame(() => setText(null)); } else if (e.key === 'Escape') { onChange(start.current, merge.current); setText(null); e.currentTarget.blur(); } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); const d = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1) * (int ? 1 : Math.abs(value) < 2 && max <= 1 ? 0.05 : 1), n = clamp(Math.round((value + d) * 1e5) / 1e5); setText(fmt(n, digits)); onChange(n, merge.current); } }} />;
 }
 
 export function scrub(e: PointerEvent, value: number, onChange: (v: number, merge: string) => void, o: { min?: number; max?: number; int?: boolean } = {}): void {
@@ -43,7 +48,7 @@ export function NumberField({ label, value, onChange, min, max, slider, int, mix
   const m = useRef('');
   return <Row label={label} tip={tip} ov={ov} bad={bad} menu={menu} indent={indent} onLabelDown={(e) => scrub(e, value, onChange, { min, max, int })}>
     {slider && min !== undefined && max !== undefined
-      ? <div class="sl"><input type="range" aria-label={label} min={min} max={max} step={int ? 1 : (max - min) / 200} value={value} onPointerDown={() => { m.current = mergeKey(); }} onInput={(e) => onChange(Number(Number(e.currentTarget.value).toFixed(3)), m.current || (m.current = mergeKey()))} onChange={() => { ed.project.seal(); }} onKeyDown={(e) => e.stopPropagation()} /><Num value={value} onChange={onChange} min={min} max={max} int={int} mixed={mixed} label={label} digits={3} /></div>
+      ? <div class="sl"><input type="range" aria-label={label} min={min} max={max} step={int ? 1 : (max - min) / 200} value={value} onPointerDown={() => { m.current = mergeKey(); }} onInput={(e) => onChange(Number(Number(e.currentTarget.value).toFixed(3)), m.current || (m.current = mergeKey()))} onChange={() => { ed.project.seal(); }} onKeyDown={hold} /><Num value={value} onChange={onChange} min={min} max={max} int={int} mixed={mixed} label={label} digits={3} /></div>
       : <Num value={value} onChange={onChange} min={min} max={max} int={int} mixed={mixed} label={label} />}
   </Row>;
 }
@@ -54,7 +59,7 @@ export function Check({ value, onChange, mixed, label, disabled }: { value: bool
 
 export function Text({ value, onChange, multi, mixed, label, placeholder }: { value: string; onChange(v: string, merge?: string): void; multi?: boolean; mixed?: boolean; label?: string; placeholder?: string }) {
   const [t, setT] = useState<string | null>(null), m = useRef(''), was = useRef(value);
-  const props = { class: 'in', 'aria-label': label, placeholder, value: t ?? (mixed ? '—' : value), onFocus: () => { m.current = mergeKey(); was.current = value; setT(mixed ? '' : value); }, onInput: (e: any) => { setT(e.currentTarget.value); onChange(e.currentTarget.value, m.current); }, onBlur: () => { setT(null); ed.project.seal(); }, onKeyDown: (e: any) => { e.stopPropagation(); if (e.key === 'Enter' && !multi) e.currentTarget.blur(); if (e.key === 'Escape') { onChange(was.current, m.current); e.currentTarget.blur(); } } };
+  const props = { class: 'in', 'aria-label': label, placeholder, value: t ?? (mixed ? '—' : value), onFocus: () => { m.current = mergeKey(); was.current = value; setT(mixed ? '' : value); }, onInput: (e: any) => { setT(e.currentTarget.value); onChange(e.currentTarget.value, m.current); }, onBlur: () => { setT(null); ed.project.seal(); }, onKeyDown: (e: any) => { hold(e); if (!multi && undoKey(e)) { setT(null); m.current = mergeKey(); return; } if (e.key === 'Enter' && !multi) e.currentTarget.blur(); if (e.key === 'Escape') { onChange(was.current, m.current); e.currentTarget.blur(); } } };
   return multi ? <textarea {...props} spellcheck={false} rows={3} /> : <input {...props} spellcheck={false} />;
 }
 
@@ -96,7 +101,7 @@ function Picker({ value, onChange, alpha }: { value: Rgba; onChange(v: Rgba, m: 
     <div style={{ height: 150, borderRadius: 3, position: 'relative', touchAction: 'none', cursor: 'crosshair', background: `linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,${css(fromHsv(h, 1, 1, 1))})` }} onPointerDown={(e) => track(e, (x, y) => set(fromHsv(h, x, 1 - y, c.a), h))}><span style={{ position: 'absolute', left: hsv.s * 100 + '%', top: (1 - hsv.v) * 100 + '%', width: 10, height: 10, margin: -5, border: '1.5px solid #fff', borderRadius: '50%', boxShadow: '0 0 0 1px #000', pointerEvents: 'none' }} /></div>
     <div style={{ height: 14, borderRadius: 3, position: 'relative', touchAction: 'none', background: 'linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)' }} onPointerDown={(e) => track(e, (x) => set(fromHsv(Math.min(x, 0.9999), Math.max(hsv.s, 0.0011), Math.max(hsv.v, 0.0011), c.a), Math.min(x, 0.9999)))}><span style={{ position: 'absolute', left: h * 100 + '%', top: -2, bottom: -2, width: 4, marginLeft: -2, background: '#fff', boxShadow: '0 0 0 1px #000', pointerEvents: 'none' }} /></div>
     <div>{(['r', 'g', 'b'] as const).map((k) => <NumberField key={k} label={k.toUpperCase()} value={Math.round(c[k] * 255)} min={0} max={255} int slider onChange={(n) => { const v = { ...c, [k]: n / 255 }; set(v, toHsv(v).h); }} />)}{alpha && <NumberField label="A" value={Math.round(c.a * 255)} min={0} max={255} int slider onChange={(n) => set({ ...c, a: n / 255 })} />}</div>
-    <Row label="Hexadecimal"><input class="in" aria-label="Hexadecimal" value={hex ?? formatColor(c).slice(1)} onFocus={(e) => { setHex(formatColor(c).slice(1)); e.currentTarget.select(); }} onInput={(e) => { setHex(e.currentTarget.value); const p = parseColor('#' + e.currentTarget.value.replace('#', '')); if (p) set(p, toHsv(p).h); }} onBlur={() => setHex(null)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} /></Row>
+    <Row label="Hexadecimal"><input class="in" aria-label="Hexadecimal" value={hex ?? formatColor(c).slice(1)} onFocus={(e) => { setHex(formatColor(c).slice(1)); e.currentTarget.select(); }} onInput={(e) => { setHex(e.currentTarget.value); const p = parseColor('#' + e.currentTarget.value.replace('#', '')); if (p) set(p, toHsv(p).h); }} onBlur={() => setHex(null)} onKeyDown={(e) => { hold(e); if (e.key === 'Enter') e.currentTarget.blur(); }} /></Row>
     {recent.length > 0 && <div class="row" style={{ gap: 4, flexWrap: 'wrap' }}>{recent.map((x) => <button key={x} title={x} aria-label={x} style={{ width: 16, height: 16, background: x, border: '1px solid #222', borderRadius: 2 }} onClick={() => { const p = parseColor(x)!; set(p, toHsv(p).h); }} />)}</div>}
   </div>;
 }
@@ -191,7 +196,7 @@ export interface PickItem { value: string; label: string; icon: string; kind: st
 export function PickList({ items, value, onPick, close, title }: { title: string; items: PickItem[]; value: string; onPick(v: string): void; close(): void }) {
   const [q, setQ] = useState(''), list = items.filter((i) => i.label.toLowerCase().includes(q.toLowerCase())), [hot, setHot] = useState(Math.max(0, items.findIndex((i) => i.value === value))), ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.querySelector('.hot')?.scrollIntoView({ block: 'nearest' }); }, [hot]);
-  return <><div class="tbar"><label class="search"><Icon name="search" size={12} /><input autofocus aria-label={`Search ${title}`} ref={(e) => { if (e && !q) requestAnimationFrame(() => e.focus()); }} value={q} onInput={(e) => { setQ(e.currentTarget.value); setHot(0); }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'ArrowDown') { e.preventDefault(); setHot((h) => Math.min(list.length - 1, h + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setHot((h) => Math.max(0, h - 1)); } else if (e.key === 'Enter' && list[hot]) { onPick(list[hot].value); close(); } else if (e.key === 'Escape') close(); }} /></label></div>
+  return <><div class="tbar"><label class="search"><Icon name="search" size={12} /><input autofocus aria-label={`Search ${title}`} ref={(e) => { if (e && !q) requestAnimationFrame(() => e.focus()); }} value={q} onInput={(e) => { setQ(e.currentTarget.value); setHot(0); }} onKeyDown={(e) => { hold(e); if (e.key === 'ArrowDown') { e.preventDefault(); setHot((h) => Math.min(list.length - 1, h + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setHot((h) => Math.max(0, h - 1)); } else if (e.key === 'Enter' && list[hot]) { onPick(list[hot].value); close(); } else if (e.key === 'Escape') close(); }} /></label></div>
     <div class="plist" ref={ref} role="listbox">{list.slice(0, 400).map((i, k) => <button key={i.value} role="option" aria-selected={i.value === value} class={`pi ${k === hot ? 'hot' : ''}`} style={{ height: i.kind ? 26 : 20 }} onPointerEnter={() => setHot(k)} onClick={() => { onPick(i.value); close(); }}>{i.kind ? <Thumb kind={i.kind} name={i.value} size={22} icon={i.icon} /> : <Icon name={i.icon} size={14} />}<span class="clip">{i.label}</span>{i.value === value && <span class="ar"><Icon name="check" size={11} /></span>}</button>)}{!list.length && <div class="empty">Nothing matches.</div>}</div></>;
 }
 

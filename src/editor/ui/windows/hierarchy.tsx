@@ -4,7 +4,7 @@ import type { GNode } from '../../core/backend.ts';
 import { Icon } from '../icons.tsx';
 import { openMenu, SEP, type MenuItem } from '../overlay.tsx';
 import { beginDrag, useDrop, type Payload } from '../dnd.tsx';
-import { useEd } from '../hooks.ts';
+import { useEd, hold } from '../hooks.ts';
 import { copy, copyForClaude, createMenu, duplicate, edit, groupSelection, paste, remove } from '../../core/commands.ts';
 import { dock } from '../dock.tsx';
 
@@ -101,7 +101,7 @@ export function Hierarchy() {
   const scenes = ed.native?.blocks ?? [], title = ed.native?.stage ?? b?.sceneName ?? '';
   return <>
     <div class="tbar"><button title="Create" aria-label="Create" onClick={(e) => openMenu(createMenu(ed.play === 'stopped' ? null : null), e.currentTarget)}><Icon name="plus" size={14} /><Icon name="down" size={9} /></button>
-      <label class="search"><Icon name="search" size={12} /><input placeholder="All" aria-label="Search the hierarchy" value={q} onInput={(e) => setQ(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur(); } e.stopPropagation(); }} />{q && <button aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={10} /></button>}</label></div>
+      <label class="search"><Icon name="search" size={12} /><input placeholder="All" aria-label="Search the hierarchy" value={q} onInput={(e) => setQ(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur(); } hold(e); }} />{q && <button aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={10} /></button>}</label></div>
     <div class="tree" ref={box} tabIndex={0} role="tree" aria-label="Hierarchy" onKeyDown={key} onScroll={(e) => setScroll({ y: e.currentTarget.scrollTop, h: e.currentTarget.clientHeight })}
       onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as Element).classList.contains('inner')) { if (e.button === 0) ed.select(null); } }}
       onContextMenu={(e) => { e.preventDefault(); const on = (e.target as Element).closest('.tr[data-id]'); if (!on) ed.select(null); openMenu(on ? objectMenu() : [{ label: 'Paste', key: 'Ctrl+V', disabled: ed.clipboard?.kind !== 'nodes', run: () => paste(null) }, SEP, ...createMenu(null)], { x: e.clientX, y: e.clientY }); }}>
@@ -128,7 +128,7 @@ export function Hierarchy() {
 export function Rename({ value, done }: { value: string; done(v: string | null): void }) {
   const ref = useRef<HTMLInputElement>(null), sent = useRef(false), send = (v: string | null) => { if (!sent.current) { sent.current = true; done(v?.trim() || null); } };
   useEffect(() => { ref.current!.focus(); ref.current!.select(); }, []);
-  return <input ref={ref} class="ren" defaultValue={value} aria-label="Name" onPointerDown={(e) => e.stopPropagation()} onBlur={(e) => send(e.currentTarget.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') send(e.currentTarget.value); if (e.key === 'Escape') send(null); }} />;
+  return <input ref={ref} class="ren" defaultValue={value} aria-label="Name" onPointerDown={(e) => e.stopPropagation()} onBlur={(e) => send(e.currentTarget.value)} onKeyDown={(e) => { hold(e); if (e.key === 'Enter') send(e.currentTarget.value); if (e.key === 'Escape') send(null); }} />;
 }
 
 function sceneMenu(): MenuItem[] {

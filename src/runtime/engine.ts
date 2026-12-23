@@ -56,7 +56,6 @@ export class Engine {
   deltaTime = 0; unscaledDeltaTime = 0; time = 0; unscaledTime = 0; timeScale = 1; frameCount = 0;
   private acc = 0;
   private last = 0;
-  private raf = 0;
   private post: PostPipeline | null = null;
   private nextScene: string | null = null;
   private size = { w: 0, h: 0 };

@@ -27,6 +27,9 @@ const newId = () => 'n' + nextId++;
 const nums = (v: number[], d = 3) => v.map((n) => fmt(n, d)).join(' ');
 const VEC: Record<string, number[]> = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
 
+/** What belongs to a copy itself and is never applied to its prefab. */
+const OWN = ['prefab', 'name', 'id', 'position', 'rotation'];
+
 export class NativeBackend implements Backend {
   readonly kind = 'native' as const;
   readonly caps: Caps = { create: true, components: true, prefabs: true, reparent: true, assets: true, environment: true };
@@ -426,14 +429,12 @@ export class NativeBackend implements Backend {
     const made: string[] = [];
     this.project.group('Duplicate', () => {
       for (const id of this.top(ids)) {
-        const n = this.byId.get(id)!, r = this.rById.get(id)!;
-        const name = this.uniqueName(n.name, n.parent?.id ?? null), markup = this.renamed(this.copyMarkup(id), name);
+        const n = this.byId.get(id)!, name = this.uniqueName(n.name, n.parent?.id ?? null), markup = this.renamed(this.copyMarkup(id), name);
         if (this.stage && !n.parent) continue;
         const host = n.parent ? this.el(n.parent.id) : this.sceneEl;
         if (!host) continue;
         const now = this.rById.get(id)!.src, i = now ? host.children.indexOf(now) : -1;
         made.push(this.insert(host, i >= 0 ? i + 1 : 1e9, markup));
-        void r;
       }
     });
     return made;
@@ -595,17 +596,27 @@ export class NativeBackend implements Backend {
   }
   /** Writes the instance's overrides into the prefab, so every instance gets them. */
   applyAll(id: string): void {
-    const r = this.rById.get(id);
-    if (!this.guard() || !r?.src || !r.base) return;
-    const p = this.prefabs(r.prefab!), root = prefabRoot(p);
-    if (!root || getAttr(root, 'prefab')) return;
+    const name = this.rById.get(id)?.prefab, first = name && prefabRoot(this.prefabs(name));
+    if (!this.guard() || !this.rById.get(id)?.src || !first || getAttr(first, 'prefab')) return;
     this.project.group('Apply Overrides', () => {
-      let body = this.serialize(id, { unpack: true, name: getAttr(root, 'name') ?? r.prefab! }), m = parseMarkup(body).roots[0];
-      for (const k of ['position', 'id']) { const e = setAttrEdit(body, m, k, null); if (e) { body = body.slice(0, e.from) + body.slice(e.to); m = parseMarkup(body).roots[0]; } }
-      const pad = this.text.slice(this.text.lastIndexOf('\n', root.start - 1) + 1, root.start), src = r.src!;
-      const keep = src.attrs.filter((a) => ['prefab', 'name', 'id', 'position', 'rotation'].includes(a.name)).map((a) => ` ${a.name}="${encodeAttr(a.value)}"`).join('');
-      this.swap([{ el: root, text: reindent(body, /^\s*$/.test(pad) ? pad : '') }, { el: src, text: `<object${keep}/>` }]);
+      for (let i = 0; i < 2000; i++) { const e = this.nextOverride(this.rById.get(id)!.src!, prefabRoot(this.prefabs(name))!, true); if (!e) break; this.apply([e]); }
+      const src = this.rById.get(id)!.src!, keep = src.attrs.filter((a) => OWN.includes(a.name)).map((a) => ` ${a.name}="${encodeAttr(a.value)}"`).join('');
+      this.swap([{ el: src, text: `<object${keep}/>` }]);
     });
+  }
+  /** The next edit that makes the prefab say what one of its copies says. Null when they agree. */
+  private nextOverride(over: MNode, to: MNode, top: boolean): TextEdit | null {
+    for (const a of over.attrs) if (!(top ? OWN : ['name', 'id']).includes(a.name) && getAttr(to, a.name) !== a.value) return setAttrEdit(this.text, to, a.name, a.value);
+    const key = (n: MNode) => (n.tag === 'object' ? 'object:' + (getAttr(n, 'name') ?? '') : n.tag), counts = new Map<string, number>();
+    for (const c of over.children) {
+      const k = key(c), nth = counts.get(k) ?? 0, t = to.children.filter((x) => key(x) === k)[nth], gone = getAttr(c, 'removed') === 'true';
+      counts.set(k, nth + 1);
+      if (!t) { if (gone) continue; return insertChildEdit(this.text, to, to.children.length, this.text.slice(c.start, c.end)); }
+      if (gone) return removeNodeEdit(this.text, t);
+      const deeper = this.nextOverride(c, t, false);
+      if (deeper) return deeper;
+    }
+    return null;
   }
   revertProp(t: PropTarget, prop: string): void {
     const c = this.rById.get(t.node)?.comps.find((x) => x.id === t.comp);

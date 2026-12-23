@@ -142,7 +142,7 @@ function setPaused(p: boolean): void {
   if (cfg.mode === 'play') holdTimers(p);
   engine?.pause(p);
 }
-function step(ms = 1000 / 60): void { if (engine) { engine.step(); return; } const w = waiting; waiting = new Map(); pausedAt += ms; for (const f of w.values()) { try { f(pausedAt - offset); } catch (e) { console.error(e); } } }
+function step(ms = 1000 / 60): void { if (engine) { tellAll = true; engine.step(); tellAll = false; return; } const w = waiting; waiting = new Map(); pausedAt += ms; for (const f of w.values()) { try { f(pausedAt - offset); } catch (e) { console.error(e); } } }
 
 function count(): void { raf(count); if (!paused) frames++; const n = now0(); if (n - lastStat < 400) return; const r = engine?.renderer ?? capture?.renderer, i = r?.info; post({ t: 'stats', fps: paused ? 0 : (frames * 1000) / (n - lastStat), ms: frames ? spent / frames : 0, calls: i?.render.calls ?? 0, tris: i?.render.triangles ?? 0, geometries: i?.memory.geometries ?? 0, textures: i?.memory.textures ?? 0, programs: i?.programs?.length ?? 0, w: r?.domElement.width ?? innerWidth, h: r?.domElement.height ?? innerHeight, objects: engine ? engine.world.byId.size : undefined }); frames = 0; spent = 0; lastStat = n; }
 raf(() => count());
@@ -173,10 +173,12 @@ function sendValues(): void {
   post({ t: 'values', values: out });
 }
 let tick = 0, treeDirty = false, sendAll = true;
+/** After a single step the editor hears about everything at once, not a few frames later. */
+let tellAll = false;
 function onFrame(): void {
   tick++;
-  if (treeDirty && tick % 6 === 0) { treeDirty = false; sendTree(); }
-  if (tick % 2 === 0) {
+  if (treeDirty && (tellAll || tick % 6 === 0)) { treeDirty = false; sendTree(); }
+  if (tellAll || tick % 2 === 0) {
     const ids: string[] = [], data: number[] = [];
     for (const go of engine.world.byId.values()) {
       const o = go.object3D, a = [o.position.x, o.position.y, o.position.z, o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w, o.scale.x, o.scale.y, o.scale.z], k = a.map((n: number) => n.toFixed(3)).join();
@@ -186,7 +188,7 @@ function onFrame(): void {
     sendAll = false;
     if (ids.length) { const f = new Float32Array(data); post({ t: 'xf', ids, data: f }, [f.buffer]); }
   }
-  if (watched.length && tick % 6 === 0) sendValues();
+  if (watched.length && (tellAll || tick % 6 === 0)) sendValues();
 }
 if (cfg.kind === 'native') (window as any).__AE_EDITOR__ = {
   mode: cfg.mode, scene: cfg.scene,

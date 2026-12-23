@@ -90,7 +90,7 @@ export function AnimationWindow() {
   };
   const removeKey = () => { if (!sel || !rows[sel.row]) return; const r = rows[sel.row]; edit(() => { if (r.keys.length < 2) n!.removeCurve(r.el); else save([{ el: r.el, keys: r.keys.filter((_, i) => i !== sel.key) }]); }); setSel(null); };
   if (!n) return <div class="empty">{ed.backend ? 'This page animates things in its own code.' : 'No scene open.'}</div>;
-  if (!clip) return <div class="note" style={{ position: 'relative', flex: 1 }}><div>No animation clips yet.</div><button class="btn" onClick={() => createAsset('animation', (nm) => { if (act) edit(() => n.addComponent([act.id], 'Animation', { clip: nm })); })}>{act ? `Create a Clip for ${act.name}` : 'Create a Clip'}</button></div>;
+  if (!clip) return <div class="note" style={{ position: 'relative', flex: 1 }}><div>No animation clips yet.</div><button class="btn" onClick={() => createAsset('animation', (nm) => { if (act) edit(() => { n.addComponent([act.id], 'Animation', { clip: nm }); ed.select(act.id); }); })}>{act ? `Create a Clip for ${act.name}` : 'Create a Clip'}</button></div>;
   const k = sel && rows[sel.row]?.keys[sel.key];
   return <>
     <div class="tbar"><button class={rec ? 'on' : ''} aria-pressed={rec} disabled={!root || ed.play !== 'stopped'} title={root ? 'Record: move things and a key is written at the playhead' : 'No object uses this clip'} aria-label="Record" onClick={() => { setRec(!rec); if (!rec) pose(time); }} style={rec ? { background: '#8E2F29' } : undefined}><span style={{ width: 9, height: 9, borderRadius: 9, background: rec ? '#fff' : '#E0544A' }} /></button>

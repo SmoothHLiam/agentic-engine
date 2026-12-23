@@ -14,9 +14,9 @@ export function startScrub(e: PointerEvent, move: (px: number, rate: number) => 
   e.preventDefault();
   const el = e.currentTarget as HTMLElement;
   try { el.setPointerCapture(e.pointerId); } catch { /* already released */ }
-  let last = e.clientX;
-  const mv = (ev: PointerEvent) => { const d = ev.clientX - last; last = ev.clientX; if (d) move(d, ev.shiftKey ? 4 : ev.altKey ? 0.25 : 1); };
-  const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); end?.(); };
+  let last = e.clientX, moved = false;
+  const mv = (ev: PointerEvent) => { const d = ev.clientX - last; last = ev.clientX; if (d) moved = true; if (d) move(d, ev.shiftKey ? 4 : ev.altKey ? 0.25 : 1); };
+  const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); if (moved) { /* a drag on a label isn't a click into its box */ const stop = (c: Event) => { c.preventDefault(); c.stopPropagation(); }; addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, true), 0); } end?.(); };
   el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
 }
 
@@ -25,3 +25,6 @@ export function useSize(fn: (w: number, h: number) => void) {
   useEffect(() => { const o = new ResizeObserver(() => { const r = ref.current; if (r) fn(r.clientWidth, r.clientHeight); }); o.observe(ref.current!); return () => o.disconnect(); }, []);
   return ref;
 }
+
+/** For text boxes: keeps typed keys from doing anything else, but lets shortcuts such as Ctrl+S through. */
+export const hold = (e: KeyboardEvent): void => { if (!e.ctrlKey && !e.metaKey) e.stopPropagation(); };

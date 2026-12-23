@@ -268,7 +268,7 @@ export class LiveBackend implements Backend {
   settings(): GComp | null {
     const m = this.now.mirror, i = this.now.info?.scene, view = this.now.info?.view, s: any = m.scene;
     if (!i) return null;
-    const props: LProp[] = [], sw = (i.w ??= {}), vw = (view.w ??= {});
+    const props: LProp[] = [], vw = (view.w ??= {});
     if (i.background?.c) props.push({ name: 'background', type: 'color', default: 0, section: 'Environment', path: 'background', read: () => rgba(m.hex(s.background.toArray())), page: (c) => css(hexRgba(c)), code: () => ({ wrote: i.background.w?.['*'], born: i.background.site, arg: 0, prop: '', via: '', colour: true }) });
     else if (!i.background) props.push({ name: 'clearColor', label: 'Background', type: 'color', default: 0, section: 'Environment', path: 'clearColor', read: () => rgba(m.hex(m.view.clear)), page: (c) => css(hexRgba(c)), code: () => ({ wrote: vw.clearColor, prop: 'clearColor', colour: true }) });
     if (i.fog) {
