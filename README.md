@@ -4,7 +4,7 @@ Edit 3D HTML pages the way you edit a Unity scene, with the HTML open beside it.
 
 **[Open the editor](https://smoothhliam.github.io/agentic-engine/)**
 
-![The editor with a scene open, laid out like the Unity Editor, and the matching line highlighted in the HTML](static/screenshot.png)
+![The editor with a scene open, laid out like the Unity Editor, and the matching line highlighted in the HTML](.github/screenshot.jpg)
 
 Claude Code is good at making 3D pages and bad at guessing where you wanted the lamp. Here you open the page it made, drag the lamp, and save. The HTML file is the whole project: every change in the Hierarchy, Inspector or Scene view is a small edit to that file, and every edit to the file shows up in the scene.
 
