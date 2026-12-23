@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Edits made in Agentic Engine that no single line of this page's code decides. Keys are places in the scene. -->
+<script type="application/json" id="ae-edits">
+{
+  "objects": {
+    "10:Group": { "at": [0.194, 0, 17.999], "position": [2.5, 0, -8.25], "rotation": [0, 0.6981, 0] },
+    "13:Group": { "at": [-17.996, 0, 0.389], "position": [-9, 0, -4.5], "scale": [1.8, 1.8, 1.8] },
+    "15.1:Mesh": { "at": [0, 2.8, 0], "material.color": "#c7591f" },
+    "8:Group": { "at": [15.621, 0, 8.944], "removed": true }
+  },
+  "added": [
+    { "id": "a1", "of": "3:Group", "name": "Cabin (1)", "position": [9.5, 0, 3], "rotation": [0, -1.0472, 0] }
+  ]
+}
+</script>
+<script id="ae-apply">"use strict";(()=>{var c=globalThis.__aeShared??={keys:new WeakMap,start:new WeakMap,doc:new WeakMap,own:new WeakSet,taken:new Set,scenes:[]},K=e=>{c.scenes.includes(e)||c.scenes.push(e)},M=e=>c.keys.get(e),j=e=>c.start.get(e);var E=(e,t)=>{c.doc.set(e,t)},$=(e,t)=>{c.keys.set(e,t),c.taken.add(t)},B=e=>/^a\d+$/.test(e);function A(e,t){let n=[],a=Math.max(0,c.scenes.indexOf(e)),s=a?a+"/":"",y=(l,p,i)=>{let r=s+p+i;for(let o=2;c.taken.has(r);o++)r="".concat(s).concat(p,"~").concat(o).concat(i);$(l,r),c.start.set(l,l.position?.toArray()??[0,0,0]),n.push(l)};t&&!c.keys.has(t)&&!t.parent&&y(t,"camera",""),c.keys.has(e)||y(e,"scene","");let f=(l,p)=>{let i=0;for(let r of l.children){let o=c.keys.get(r);if(o&&B(o)){f(r,o);continue}let u=p?"".concat(p,".").concat(i):String(i);i++,o||y(r,u,":"+r.type),f(r,c.keys.get(r).slice(s.length).split(":")[0])}};return f(e,""),n}function W(e){let t=window,n=t.__THREE_DEVTOOLS__??=new EventTarget;n.addEventListener("register",a=>e.register?.(String(a.detail?.revision??""))),n.addEventListener("observe",a=>{let s=a.detail;s?.isScene?(K(s),e.scene?.(s)):s&&typeof s.render=="function"&&s.domElement&&e.renderer?.(s)})}function R(e){let t=null;return e?.traverse(n=>{t??=(n.material?.color??n.color)?.constructor??null}),t}function O(e,t,n,a=!0,s){if(t==="position"||t==="scale"||t==="rotation"){e[t].set(n[0],n[1],n[2]),e.matrixAutoUpdate||e.updateMatrix();return}if(t==="removed"){L(e,!!n);return}if(t==="target"){e.target.position.set(n[0],n[1],n[2]),e.target.updateMatrixWorld();return}if(t==="clearColor"){e.setClearColor(n,e.getClearAlpha());return}let[y,...f]=t.split("."),l=e,p=y;if(y==="material"){a&&!c.own.has(e)&&(c.own.add(e),e.material=Array.isArray(e.material)?e.material.map(C):C(e.material));let i=Array.isArray(e.material)?/^\d+$/.test(f[0])?[e.material[Number(f.shift())]]:e.material:[e.material];for(let r of i)f[0]==="uniforms"?r.uniforms?.[f[1]]&&v(r.uniforms[f[1]],"value",n):v(r,f[0],n);return}if(y==="geometry"){let i=e.geometry,r={...i.parameters,[f[0]]:n};e.geometry=new i.constructor(...Object.values(r)),e.geometry.name=i.name;return}if(t==="background"&&!e.background?.isColor){let i=R(s??e);i&&(e.background=new i(n));return}f.length&&(l=e[y],p=f[0]),l&&v(l,p,n),/^(fov|near|far|left|right|top|bottom|zoom)$/.test(t)&&e.updateProjectionMatrix?.()}function C(e){let t=e.clone();if(e.onBeforeCompile&&(t.onBeforeCompile=e.onBeforeCompile),e.uniforms)for(let n in e.uniforms)typeof e.uniforms[n].value=="number"&&(t.uniforms[n]=e.uniforms[n]);return t}function v(e,t,n){let a=e[t];if(a&&a.isColor){a.set(n);return}if(a&&a.set&&Array.isArray(n)){a.set(...n);return}e[t]=n,e.isMaterial&&/^(transparent|side|flatShading|vertexColors|alphaTest|wireframe|map)$/.test(t)&&(e.needsUpdate=!0)}var x=new WeakMap;function L(e,t){t!==x.has(e)&&(t?(x.set(e,e.visible),Object.defineProperty(e,"visible",{get:()=>!1,set:n=>{x.set(e,n)},configurable:!0,enumerable:!0})):(Object.defineProperty(e,"visible",{value:x.get(e),writable:!0,configurable:!0,enumerable:!0}),x.delete(e)))}function T(e,t){let n=t.clone();e.name&&(n.name=e.name);for(let a of["position","rotation","scale"])e[a]&&O(n,a,e[a]);return $(n,e.id),c.start.set(n,n.position.toArray()),(t.parent??t).add?.(n),n}var _=document.getElementById("ae-edits");if(_){let e={};try{e=JSON.parse(_.textContent||"{}")}catch(r){console.warn("Saved edits could not be read:",r)}let t=new Map(Object.entries(e.objects??{})),n=[...e.added??[]],a=[],s=new Map,y=new Set,f=performance.now()+3e4,l=(r,o)=>{let u=j(r)??[0,0,0];return!o||Math.abs(u[0]-o[0])+Math.abs(u[1]-o[1])+Math.abs(u[2]-o[2])<.01},p=(r,o,u,b)=>{for(let g in o)if(g!=="at")if(g==="name")r.name=o[g];else try{O(r,g,o[g],!0,b)}catch(d){console.warn("Saved edit ".concat(u," ").concat(g,":"),d)}},i=(r,o,u)=>{if(!t.size&&!n.length||performance.now()>f)return;let b=d=>{for(let m of d)a.push(m),s.set(M(m),m)};b(A(o,u)),t.has("renderer")&&(p(r,t.get("renderer"),"renderer",o),t.delete("renderer"));let g=()=>{for(let[d,m]of[...t]){let h=m.at,S=s.get(d),D=d.split(":")[1],k=S&&l(S,h)?S:h&&a.find(w=>w.type===D&&!y.has(w)&&M(w)!==d&&!t.has(M(w))&&l(w,h))||S;k&&(t.delete(d),y.add(k),M(k)!==d&&E(k,d),p(k,m,d,o))}};g();for(let d of[...n]){let m=s.get(d.of);if(!m)continue;n.splice(n.indexOf(d),1);let h=T(d,m);a.push(h),s.set(d.id,h)}b(A(o,u)),g()};W({renderer:r=>{let o=r.render;r.render=function(u,b){return u?.isScene&&i(r,u,b),o.apply(this,arguments)}}})}})();</script>
+
+  <meta charset="UTF-8">
+  <title>Forest Cabin</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #000; }
+    #hud { position: absolute; top: 16px; left: 16px; color: #fff; font: 14px system-ui; }
+  </style>
+  <script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+<div id="hud">Forest Cabin</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 20, 80);
+
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(8, 6, 12);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1, 0);
+
+// Lights
+const sun = new THREE.DirectionalLight(0xfff2cc, 2.5);
+sun.position.set(10, 15, 8);
+sun.castShadow = true;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0x88aacc, 0.8));
+
+// Ground
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60),
+  new THREE.MeshStandardMaterial({ color: 0x4a7c3a, roughness: 0.95 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const mat = (color, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness });
+
+// Cabin
+function createCabin() {
+  const cabin = new THREE.Group();
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(4, 2.5, 3), mat(0x8b5a2b));
+  walls.position.y = 1.25;
+  walls.castShadow = walls.receiveShadow = true;
+  cabin.add(walls);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.8, 4), mat(0x5a2d1a));
+  roof.position.y = 3.4;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  cabin.add(roof);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.6, 0.1), mat(0x3b2010));
+  door.position.set(0, 0.8, 1.52);
+  cabin.add(door);
+  return cabin;
+}
+const cabin = createCabin();
+scene.add(cabin);
+
+// Trees
+function addTree(x, z, s = 1) {
+  const tree = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 1.5, 8), mat(0x6b4423));
+  trunk.position.y = 0.75;
+  const leaves = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3, 8), mat(0x2d5a27));
+  leaves.position.y = 2.8;
+  trunk.castShadow = leaves.castShadow = true;
+  tree.add(trunk, leaves);
+  tree.position.set(x, 0, z);
+  tree.scale.setScalar(s);
+  scene.add(tree);
+  return tree;
+}
+addTree(-6, -3);
+addTree(6, -5, 1.4);
+addTree(-4, 6, 0.8);
+for (let i = 0; i < 12; i++) addTree(Math.cos(i * 0.52) * 18, Math.sin(i * 0.52) * 18, 1 + (i % 3) * 0.2);
+
+const ROCKS = [[3, 4, 0.5], [-3, 3, 0.35], [5, 1, 0.7]];
+for (const [x, z, r] of ROCKS) {
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r), new THREE.MeshStandardMaterial({ color: 0x888888, flatShading: true }));
+  rock.position.set(x, r * 0.5, z);
+  scene.add(rock);
+}
+
+const lantern = new THREE.PointLight(0xffaa33, 8, 6);
+lantern.position.set(1.2, 1.8, 1.9);
+scene.add(lantern);
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  lantern.intensity = 8 + Math.sin(t * 9) * 1.5;
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: change-an-edited-page
+expected_outcome: |
+  The lanterns glow orange with a light and a flicker script, done once in the Lantern prefab. A fourth instance stands beside the pond. Every position, rotation, scale and name the user had is unchanged, including the odd ones, and nothing else in the file was rewritten.
+context:
+  scaffold_script: place-files.sh

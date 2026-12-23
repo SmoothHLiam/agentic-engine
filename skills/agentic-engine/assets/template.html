@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Project</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://smoothhliam.github.io/agentic-engine/runtime/1/three.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+    "agentic-engine": "https://smoothhliam.github.io/agentic-engine/runtime/1/agentic-engine.js"
+  }
+}
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+</style>
+</head>
+<body>
+<script type="text/ae-scene">
+<scene name="SampleScene">
+  <settings toneMapping="aces"/>
+
+  <object name="Main Camera" tag="MainCamera" position="0 2.4 8" rotation="-10 0 0">
+    <Camera/>
+    <AudioListener/>
+  </object>
+  <object name="Directional Light" position="0 3 0" rotation="-50 30 0">
+    <Light type="directional" color="#FFF4D6" shadows="soft"/>
+  </object>
+  <object name="Plane" static="true">
+    <MeshFilter mesh="plane"/>
+    <MeshRenderer/>
+    <MeshCollider/>
+  </object>
+</scene>
+</script>
+
+<script type="module">
+import 'agentic-engine';
+</script>
+</body>
+</html>

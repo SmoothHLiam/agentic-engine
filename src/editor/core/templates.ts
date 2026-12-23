@@ -1,19 +1,9 @@
 // Starting points: new projects, new objects, new scripts.
 import { shapeDef } from '../../shared/schema.ts';
 import { fmt } from '../../shared/values.ts';
+import { importMap } from '../../shared/imports.ts';
 
-export const SITE = 'https://smoothhliam.github.io/agentic-engine/';
-export const RUNTIME = SITE + 'runtime/1/';
-export const THREE_VERSION = '0.188.0';
-export const importMap = (): string => `<script type="importmap">
-{
-  "imports": {
-    "three": "${RUNTIME}three.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@${THREE_VERSION}/examples/jsm/",
-    "agentic-engine": "${RUNTIME}agentic-engine.js"
-  }
-}
-</script>`;
+export { RUNTIME, SITE, THREE_VERSION, importMap } from '../../shared/imports.ts';
 
 const shell = (title: string, scene: string, script: string, body = '', css = ''): string => `<!doctype html>
 <html lang="en">

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validatePage } from '../../src/shared/validate.ts';
+import { applyEdits } from '../../src/shared/markup.ts';
 
 const page = (scene: string, code = '') => `<!doctype html><html><head>
 <script type="importmap">{"imports":{"three":"x","agentic-engine":"y"}}</script></head><body>
@@ -45,4 +46,31 @@ test('page wiring', () => {
   assert.equal(validatePage('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script>const s = new THREE.Scene()</script>').kind, 'three');
   assert.equal(validatePage('<p>hi</p>').kind, 'other');
   assert.match(messages(page('<scene><object name="C"><Camera/></object></scene>', 'let x = ;')).join(), /Script error/);
+});
+
+test('a three.js page without an import map can be repaired', () => {
+  const text = "<!DOCTYPE html><html><head><title>x</title></head><body>\n<script type=\"module\">\nimport * as THREE from 'three';\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\nnew THREE.Scene();\n</script></body></html>";
+  const r = validatePage(text, [{ path: 'i.html', text }], 'i.html');
+  assert.equal(r.kind, 'three');
+  assert.match(r.diagnostics[0].message, /Nothing says where "three" is/);
+  const fixed = applyEdits(text, r.diagnostics[0].fix!.edits), again = validatePage(fixed, [{ path: 'i.html', text: fixed }], 'i.html');
+  assert.deepEqual(again.diagnostics, []);
+  assert.ok(fixed.indexOf('importmap') < fixed.indexOf('type="module"'));
+});
+
+test('an engine page that forgot to load the engine can be repaired', () => {
+  const text = '<!doctype html><html><head><title>x</title></head><body>\n<script type="text/ae-scene">\n<scene name="A"><object name="Main Camera" tag="MainCamera"><Camera/></object><object name="Sun"><Light type="directional"/></object></scene>\n</script></body></html>';
+  let t = text;
+  for (let i = 0; i < 3; i++) { const e = validatePage(t, [{ path: 'i.html', text: t }], 'i.html').diagnostics.flatMap((d) => d.fix?.edits ?? []); if (!e.length) break; t = applyEdits(t, e); }
+  assert.deepEqual(validatePage(t, [{ path: 'i.html', text: t }], 'i.html').diagnostics.filter((d) => d.severity === 'error'), []);
+  assert.ok(t.includes('importmap') && t.includes("import 'agentic-engine'"));
+});
+
+test('methods with Unity’s capital letters are caught and renamed', () => {
+  const html = page('<scene><object name="C"><Camera/><A/></object></scene>', 'register(class A extends Behaviour { Start() {} Update() {} OnTriggerEnter() {} Attack() {} });');
+  const d = validatePage(html).diagnostics;
+  assert.deepEqual(d.map((x) => x.message.split(' ')[0]), ['A.Start()', 'A.Update()', 'A.OnTriggerEnter()']);
+  const fixed = d.slice().reverse().reduce((t, x) => applyEdits(t, x.fix!.edits), html);
+  assert.match(fixed, /\{ start\(\) \{\} update\(\) \{\} onTriggerEnter\(\) \{\} Attack\(\) \{\} \}/);
+  assert.deepEqual(messages(fixed), []);
 });

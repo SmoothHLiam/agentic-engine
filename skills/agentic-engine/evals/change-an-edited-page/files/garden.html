@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moss Garden</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://smoothhliam.github.io/agentic-engine/runtime/1/three.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+    "agentic-engine": "https://smoothhliam.github.io/agentic-engine/runtime/1/agentic-engine.js"
+  }
+}
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+</style>
+</head>
+<body>
+<script type="text/ae-scene">
+<scene name="Garden">
+  <settings skybox="gradient" skyColor="#2B3A5C" horizonColor="#8C6F7E" groundColor="#2A2F33" ambientMode="color" ambientColor="#6E7A9A" ambientIntensity="0.8" fog="linear" fogColor="#6E6275" fogStart="14" fogEnd="46" toneMapping="aces"/>
+
+  <assets>
+    <material name="Moss" color="#5C7A48" smoothness="0.08"/>
+    <material name="Stone" color="#8C8F93" smoothness="0.2"/>
+    <material name="Water" color="#35506B" metallic="0.2" smoothness="0.92"/>
+    <material name="Wood" color="#6A4732" smoothness="0.25"/>
+    <material name="Paper" color="#E9E2CF" smoothness="0.1"/>
+    <material name="Leaf" color="#B4532F" smoothness="0.15"/>
+
+    <prefab name="Lantern">
+      <object name="Lantern">
+        <object name="Foot" position="0 0.15 0" scale="0.5 0.3 0.5"><MeshFilter mesh="cylinder" segments="6"/><MeshRenderer material="Stone"/></object>
+        <object name="Post" position="0 0.75 0" scale="0.2 0.45 0.2"><MeshFilter mesh="cylinder" segments="6"/><MeshRenderer material="Stone"/></object>
+        <object name="Shade" position="0 1.4 0" scale="0.45 0.4 0.45"><MeshFilter mesh="roundedCube" radius="0.1"/><MeshRenderer material="Paper"/></object>
+        <object name="Cap" position="0 1.72 0" scale="0.8 0.3 0.8"><MeshFilter mesh="pyramid"/><MeshRenderer material="Stone"/></object>
+      </object>
+    </prefab>
+    <prefab name="Maple">
+      <object name="Maple">
+        <object name="Trunk" position="0 0.8 0" rotation="0 0 6" scale="0.22 0.85 0.22"><MeshFilter mesh="cylinder" segments="8"/><MeshRenderer material="Wood"/></object>
+        <object name="Crown" position="-0.1 2.2 0" scale="2.1 1.6 2"><MeshFilter mesh="icosphere" segments="2"/><MeshRenderer material="Leaf"/></object>
+        <object name="Crown Low" position="0.6 1.7 0.3" scale="1.2 0.9 1.2"><MeshFilter mesh="icosphere" segments="2"/><MeshRenderer material="Leaf"/></object>
+      </object>
+    </prefab>
+  </assets>
+
+  <object name="Main Camera" tag="MainCamera" position="0.37 4.18 10.62" rotation="-17.5 1.2 0">
+    <Camera fieldOfView="45"/>
+    <AudioListener/>
+  </object>
+  <object name="Moon" rotation="-38 -41 0"><Light type="directional" color="#A9B8E8" intensity="0.9" shadows="soft"/></object>
+  <object name="Ground" static="true" scale="6 1 6"><MeshFilter mesh="plane"/><MeshRenderer material="Moss"/></object>
+
+  <object name="pond (moved, keep!)" position="2.64 0.03 -1.17" rotation="0 23 0" scale="4.35 1 3.1"><MeshFilter mesh="disc"/><MeshRenderer material="Water"/></object>
+
+  <object name="Stones">
+    <object name="Stone 1" position="0.4 0.05 1.93" rotation="0 31 0" scale="0.9 0.12 0.7"><MeshFilter mesh="cylinder" segments="7"/><MeshRenderer material="Stone"/></object>
+    <object name="Stone 2" position="-0.52 0.05 2.71" rotation="0 88 0" scale="0.8 0.12 0.8"><MeshFilter mesh="cylinder" segments="7"/><MeshRenderer material="Stone"/></object>
+    <object name="THE BIG ONE" position="-3.72 0.61 -2.48" rotation="4 142 -7" scale="2.05 1.72 1.66"><MeshFilter mesh="icosphere" segments="1"/><MeshRenderer material="Stone"/></object>
+  </object>
+
+  <object name="Trees">
+    <object prefab="Maple" name="Maple 1" position="-2.9 0 0.85" rotation="0 37 0"/>
+    <object prefab="Maple" name="Maple 2" position="5.21 -0.08 -3.4" rotation="0 201 0" scale="1.38"><object name="Crown Low" position="0.6 1.93 0.3"/></object>
+  </object>
+
+  <object name="Lanterns">
+    <object prefab="Lantern" name="Lantern 1" position="-1.13 0 -0.42" rotation="0 12 0"/>
+    <object prefab="Lantern" name="Lantern 2" position="0.92 0 -3.36" rotation="0 -20 0" scale="0.85"/>
+    <object prefab="Lantern" name="leaning one" position="-4.6 0 2.2" rotation="0 0 9"/>
+  </object>
+</scene>
+</script>
+
+<script type="module">
+import { Behaviour, Mathf, Time, register } from 'agentic-engine';
+
+/** Rocks a tree in the wind. */
+register(class Sway extends Behaviour {
+  // [Range(0, 10)]
+  angle = 1.5;
+  update() { this.transform.rotation.z = Math.sin(Time.time * 0.8) * this.angle; }
+});
+</script>
+</body>
+</html>

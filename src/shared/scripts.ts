@@ -14,6 +14,7 @@ export interface ScriptInfo {
   bodyFrom: number;
   bodyTo: number;
   fields: ScriptField[];
+  methods: { name: string; from: number; to: number }[];
   registered: boolean;
   summary: string;
 }
@@ -47,7 +48,8 @@ export function analyzeSource(src: string): { scripts: Omit<ScriptInfo, 'path' |
     const scripts = classes.filter((c) => isBehaviour(c.id.name)).map((c) => {
       const own = fieldsOf(c, src, comments), base = classes.find((x) => x.id.name === bases.get(c.id.name));
       const fields = base ? [...fieldsOf(base, src, comments).filter((f) => !own.some((o) => o.name === f.name)), ...own] : own;
-      return { name: c.id.name, from: c.start, to: c.end, fields, registered: registered.has(c.id.name), summary: docBefore(c.start, src, comments) };
+      const methods = c.body.body.filter((m: any) => m.type === 'MethodDefinition' && m.key.type === 'Identifier').map((m: any) => ({ name: m.key.name, from: m.key.start, to: m.key.end }));
+      return { name: c.id.name, from: c.start, to: c.end, fields, methods, registered: registered.has(c.id.name), summary: docBefore(c.start, src, comments) };
     });
     out = { scripts, error: null };
   } catch (e: any) { out = { scripts: [], error: { at: e.pos ?? 0, message: String(e.message).replace(/\s*\(\d+:\d+\)$/, '') } }; }
@@ -141,7 +143,7 @@ export function indexScripts(files: Iterable<{ path: string; text: string | null
   const add = (path: string, src: string, off: number) => {
     const r = analyzeSource(src);
     if (r.error) errors.push({ path, at: off + r.error.at, message: r.error.message });
-    for (const s of r.scripts) if (!scripts.has(s.name)) scripts.set(s.name, { ...s, path, from: s.from + off, to: s.to + off, bodyFrom: off, bodyTo: off + src.length, fields: s.fields.map((f) => ({ ...f, from: f.from + off, to: f.to + off })) });
+    for (const s of r.scripts) if (!scripts.has(s.name)) scripts.set(s.name, { ...s, path, from: s.from + off, to: s.to + off, bodyFrom: off, bodyTo: off + src.length, fields: s.fields.map((f) => ({ ...f, from: f.from + off, to: f.to + off })), methods: s.methods.map((m) => ({ ...m, from: m.from + off, to: m.to + off })) });
   };
   for (const f of files) {
     if (f.text === null) continue;

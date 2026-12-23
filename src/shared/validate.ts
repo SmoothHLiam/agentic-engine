@@ -5,6 +5,7 @@ import { getAttr, isModuleScript, parseHtml, parseMarkup, walk, type Diagnostic,
 import { ASSETS, COMPONENTS, CURVE_PROPS, OBJECT_ATTRS, SETTINGS, STRUCTURE_TAGS, assetDef, componentDef, isComponentTag, shapeDef } from './schema.ts';
 import { parseValue, type AssetKind, type PropDef } from './values.ts';
 import { readScene } from './resolve.ts';
+import { importMap, threeImportMap } from './imports.ts';
 import { indexScripts, type ScriptInfo } from './scripts.ts';
 
 export interface PageReport {
@@ -49,6 +50,7 @@ export function validatePage(text: string, files: { path: string; text: string |
   if (kind === 'three') { checkThree(html, text, add); return report; }
 
   checkPage(html, text, add);
+  for (const s of scripts.values()) for (const m of s.methods) { const low = m.name[0].toLowerCase() + m.name.slice(1); if (low !== m.name && CALLED.has(low)) add('warning', m.from, m.to, `${s.name}.${m.name}() is never called. The engine calls ${low}(), with a small first letter.`, { label: `Rename to ${low}`, edits: [{ from: m.from, to: m.to, insert: low }] }, s.path === main ? undefined : s.path); }
   const parsed = html.scenes.map((t) => { const r = parseMarkup(text, t.textStart, t.textEnd); out.push(...r.diagnostics); return { tag: t, roots: r.roots, doc: readScene(r.roots) }; });
   const assets = new Map<string, MNode>();
   for (const s of parsed) for (const a of s.doc.assets) {
@@ -151,6 +153,8 @@ export function validatePage(text: string, files: { path: string; text: string |
   return report;
 }
 
+/** Methods the engine calls on scripts. */
+const CALLED = new Set(['awake', 'start', 'update', 'fixedUpdate', 'lateUpdate', 'onEnable', 'onDisable', 'onDestroy', 'onControllerColliderHit', ...['Collision', 'Trigger'].flatMap((k) => ['Enter', 'Stay', 'Exit'].map((e) => `on${k}${e}`)), ...['Down', 'Up', 'Drag', 'Enter', 'Exit', 'Over'].map((e) => `onMouse${e}`)]);
 const shapeNames = ['cube', 'sphere', 'capsule', 'cylinder', 'plane', 'quad', 'cone', 'pyramid', 'wedge', 'roundedCube', 'prism', 'hemisphere', 'icosphere', 'torus', 'disc', 'ring', 'lathe', 'extrude', 'tube'];
 const assetTag = (k: AssetKind) => `<${ASSETS.find((a) => a.kind === k)?.tag ?? k}>`;
 type Add = (s: Diagnostic['severity'], from: number, to: number, message: string, fix?: Diagnostic['fix'], path?: string) => void;
@@ -170,20 +174,25 @@ function checkCombination(n: MNode, add: Add): void {
   if (rb && has('CharacterController')) add('warning', rb.start, rb.nameEnd, `"${name}" has both a Rigidbody and a CharacterController. Use one or the other.`);
 }
 
+/** Where a missing import map belongs: at the end of the head, or before the first script. */
+function mapPlace(html: HtmlDoc): number { const h = html.head as any; return html.scripts.find((s) => isModuleScript(s) || getAttr(s, 'src'))?.start ?? h?.openEnd ?? 0; }
+/** Reads the import map and reports what is wrong with it. Null when there isn't a usable one. */
+function readMap(html: HtmlDoc, text: string, add: Add): Record<string, string> | null {
+  const t = html.importMap;
+  if (!t) return null;
+  const first = html.scripts.find(isModuleScript);
+  if (first && first.start < t.start) add('error', t.start, t.nameEnd, 'The import map has to come before the first module script.');
+  try { return JSON.parse(text.slice(t.textStart, t.textEnd)).imports ?? {}; } catch (e) { add('error', t.start, t.nameEnd, `The import map isn't valid JSON: ${(e as Error).message}`); return null; }
+}
+
 function checkPage(html: HtmlDoc, text: string, add: Add): void {
   const modules = html.scripts.filter(isModuleScript);
   const imports = modules.some((m) => /['"]agentic-engine['"]/.test(text.slice(m.textStart, m.textEnd)) || /agentic-engine(\.min)?\.js/.test(getAttr(m, 'src') ?? ''));
-  const standalone = html.scripts.some((s) => /AgenticEngine/.test(text.slice(s.textStart, Math.min(s.textEnd, s.textStart + 4000)))) || /AgenticEngine/.test(text);
-  if (!imports && !standalone) add('error', 0, 1, "Nothing loads the engine. Add <script type=\"module\">import 'agentic-engine';</script>.");
-  if (imports && !html.importMap && !standalone) add('error', 0, 1, 'The page imports "agentic-engine" but has no import map to say where it is.');
-  if (html.importMap) {
-    try {
-      const m = JSON.parse(text.slice(html.importMap.textStart, html.importMap.textEnd)).imports ?? {};
-      for (const k of ['agentic-engine', 'three']) if (!m[k]) add('error', html.importMap.start, html.importMap.nameEnd, `The import map is missing "${k}".`);
-    } catch (e) { add('error', html.importMap.start, html.importMap.nameEnd, `The import map isn't valid JSON: ${(e as Error).message}`); }
-    const first = modules[0];
-    if (first && first.start < html.importMap.start) add('error', html.importMap.start, html.importMap.nameEnd, 'The import map has to come before the first module script.');
-  }
+  const standalone = /AgenticEngine/.test(text);
+  if (!imports && !standalone) { const at = html.bodyClose >= 0 ? html.bodyClose : text.length; add('error', 0, 1, "Nothing loads the engine. Add <script type=\"module\">import 'agentic-engine';</script>.", { label: 'Load the engine', edits: [{ from: at, to: at, insert: `<script type="module">\nimport 'agentic-engine';\n</script>\n` }] }); }
+  if (!html.importMap && !standalone) { const at = mapPlace(html); add('error', 0, 1, 'The page has no import map to say where "agentic-engine" is.', { label: 'Add the import map', edits: [{ from: at, to: at, insert: importMap() + '\n' }] }); }
+  const map = readMap(html, text, add);
+  if (map) for (const k of ['agentic-engine', 'three']) if (!map[k]) add('error', html.importMap!.start, html.importMap!.nameEnd, `The import map is missing "${k}".`);
 }
 
 const THREE_CODE = /\bTHREE\.|from\s*['"][^'"]*three[^'"]*['"]|WebGLRenderer|__THREE__/;
@@ -193,8 +202,14 @@ export function usesThree(html: HtmlDoc, text: string, files: { path: string; te
 }
 
 function checkThree(html: HtmlDoc, text: string, add: Add): void {
-  const code = html.scripts.map((s) => text.slice(s.textStart, s.textEnd)).join('\n');
-  if (!/\.name\s*=/.test(code)) add('info', 0, 1, 'Objects have no names. Setting object.name makes them easy to find in the Hierarchy.');
+  const map = readMap(html, text, add);
+  for (const m of html.scripts.filter(isModuleScript)) for (const x of text.slice(m.textStart, m.textEnd).matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"./][^'":]*)['"]/g)) {
+    if (map && (map[x[1]] || Object.keys(map).some((k) => k.endsWith('/') && x[1].startsWith(k)))) continue;
+    if (html.importMap && !map) return;
+    const from = m.textStart + x.index, at = mapPlace(html);
+    add('error', from, from + x[0].length, `Nothing says where "${x[1]}" is, so the page can't load it. An import map does.`, !html.importMap && /^three(\/|$)/.test(x[1]) ? { label: 'Add an import map for three.js', edits: [{ from: at, to: at, insert: threeImportMap() + '\n' }] } : undefined);
+    if (!html.importMap) return;
+  }
 }
 
 export function scriptOf(scripts: Map<string, ScriptInfo>, name: string): ScriptInfo | null { return scripts.get(name) ?? null; }

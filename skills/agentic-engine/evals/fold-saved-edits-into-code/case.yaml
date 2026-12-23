@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: fold-saved-edits-into-code
+expected_outcome: |
+  The ae-edits data, its script and the comment are gone, and the code itself builds the same scene: tree positions, sizes and colours, the hidden tree, and the second cabin all match. It is still a plain three.js page.
+context:
+  scaffold_script: place-files.sh

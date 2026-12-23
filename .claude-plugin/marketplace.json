@@ -1,0 +1,12 @@
+{
+  "name": "agentic-engine",
+  "owner": { "name": "SmoothHLiam", "url": "https://github.com/SmoothHLiam" },
+  "metadata": { "description": "The skill that goes with the Agentic Engine editor." },
+  "plugins": [
+    {
+      "name": "agentic-engine",
+      "source": "./",
+      "description": "Build 3D HTML pages that can be edited by hand in a Unity-style editor, and open them there."
+    }
+  ]
+}

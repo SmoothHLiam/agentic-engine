@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: new-marble-game
+expected_outcome: |
+  marble.html is an engine page that validates and runs without errors. The platforms, gems and moving blocks are separate named objects in the scene, the gems come from a prefab, and speeds are script fields. The marble rolls, gems can be collected, falling returns the marble to the start, and the score is shown.

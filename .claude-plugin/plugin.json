@@ -1,0 +1,9 @@
+{
+  "name": "agentic-engine",
+  "version": "1.0.0",
+  "description": "Build 3D HTML pages that can be edited by hand in a Unity-style editor. Teaches Claude the scene format, checks pages for mistakes, takes screenshots of them, and opens them in the editor connected to the file on disk.",
+  "author": { "name": "SmoothHLiam", "url": "https://github.com/SmoothHLiam" },
+  "homepage": "https://smoothhliam.github.io/agentic-engine/",
+  "repository": "https://github.com/SmoothHLiam/agentic-engine",
+  "keywords": ["3d", "three.js", "game", "scene editor", "unity"]
+}
