@@ -104,7 +104,7 @@ export class Assets {
   // ---------------------------------------------------------------- materials
 
   get defaultMaterial(): THREE.Material {
-    if (!this._default) { this._default = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, name: 'Default-Material' }); }
+    if (!this._default) { this._default = new THREE.MeshStandardMaterial({ color: 0xc9c9c9, roughness: 0.6, metalness: 0, name: 'Default-Material' }); }
     return this._default;
   }
   get missingMaterial(): THREE.Material {

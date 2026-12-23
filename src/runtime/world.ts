@@ -54,6 +54,9 @@ export class World {
       onAssetChanged: (k, n) => this.assetChanged(k, n),
     });
     this.scene.add(this.sky.mesh, this.ambient);
+    // Standalone pages carry their files inside them.
+    const inside = (globalThis as any).__AE_LOOKUP__;
+    if (inside && !this.isEditor) this.assets.resolveUrl = (p) => inside(p) ?? p;
     this.ambient.name = 'Ambient';
   }
 
@@ -312,6 +315,18 @@ export class World {
       }
     } finally { this.finishBuild(); }
     return go!;
+  }
+
+  /** Creates a prefab instance under a given id. The editor uses it to mirror a running page. */
+  spawnAs(id: string, prefab: string): GameObject | null {
+    if (!this.assets.prefab(prefab)) return null;
+    this.building++;
+    try {
+      const a = (name: string, value: string): any => ({ name, value, hasValue: true });
+      const el: MNode = { tag: 'object', attrs: [a('prefab', prefab), a('name', prefab)], children: [], parent: null, start: 0, nameEnd: 0, openEnd: 0, closeStart: 0, end: 0, selfClosing: true };
+      const place = (n: RNode, p: GameObject | null): GameObject => { const g = this.create(n, p); for (const c of n.children) place(c, g); return g; };
+      return place(resolveObject(el, this.assets.prefab, () => id), null);
+    } finally { this.finishBuild(); }
   }
 
   private clone(src: GameObject, parent: GameObject | null): GameObject {

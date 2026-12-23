@@ -8,7 +8,7 @@
     "build": "node build.mjs",
     "dev": "node build.mjs --watch --serve",
     "check": "tsc --noEmit",
-    "test": "node --test \"tests/unit/*.test.ts\"",
+    "test": "node --experimental-transform-types --no-warnings --test \"tests/unit/*.test.ts\"",
     "test:e2e": "node --test \"tests/e2e/*.test.mjs\""
   },
   "dependencies": {

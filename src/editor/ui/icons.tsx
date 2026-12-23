@@ -1,0 +1,59 @@
+// Icons drawn for this project on a 16 x 16 grid. `c` is the current text colour.
+const R = '#E0674F', G = '#A5D95B', B = '#5C9CF2', Y = '#F2CB61', T = '#7CCFE8', L = '#9BE37F', P = '#C79BE8', O = '#F0A05A';
+const s = (d: string, w = 1.2, x = '') => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${x}/>`;
+const f = (d: string, c = 'currentColor', x = '') => `<path d="${d}" fill="${c}" ${x}/>`;
+const sc = (d: string, c: string, w = 1.3, x = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${x}/>`;
+const cube = (a: string, b: string, c: string) => f('M8 1.2 14 4.4 8 7.6 2 4.4z', a) + f('M1.6 5.2 7.6 8.4v6.4L1.6 11.6z', b) + f('M14.4 5.2 8.4 8.4v6.4l6-3.2z', c);
+
+const ICONS: Record<string, string> = {
+  // Interface
+  search: `<circle cx="6.8" cy="6.8" r="4" fill="none" stroke="currentColor" stroke-width="1.3"/>` + s('M9.8 9.8 13.6 13.6', 1.5),
+  plus: s('M8 3.2v9.6M3.2 8h9.6', 1.5), minus: s('M3.2 8h9.6', 1.5), close: s('M4 4l8 8M12 4l-8 8', 1.3), check: s('M3.2 8.4 6.6 11.6 12.8 4.4', 1.9),
+  kebab: f('M7 3h2v2H7zM7 7h2v2H7zM7 11h2v2H7z'), down: f('M4.2 6h7.6L8 10.4z'), right: f('M6 3.8v8.4L10.4 8z'), chevron: s('M6 4l4 4-4 4', 1.4), up: f('M4.2 10h7.6L8 5.6z'),
+  lock: f('M3.5 7h9v7h-9z') + s('M5.3 7V5a2.7 2.7 0 0 1 5.4 0v2', 1.4), unlock: f('M3.5 7h9v7h-9z') + s('M5.3 7V4.4a2.7 2.7 0 0 1 5.2-1', 1.4),
+  eye: s('M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z') + '<circle cx="8" cy="8" r="2" fill="currentColor"/>', eyeOff: s('M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8zM3 13 13 3'),
+  help: `<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.1"/>` + s('M6.2 6.4a1.8 1.8 0 1 1 2.5 1.7c-.5.3-.7.6-.7 1.2', 1.2) + f('M7.3 10.6h1.4V12H7.3z'),
+  info: `<circle cx="8" cy="8" r="6.4" fill="currentColor"/>` + f('M7.2 6.8h1.7v5H7.2zM7.2 4h1.7v1.7H7.2z', '#383838'),
+  log: f('M1.8 2.4h12.4v8.4H8.8L5 14v-3.2H1.8z', '#D8D8D8') + f('M7.2 4h1.6v3.4H7.2zM7.2 8.1h1.6v1.4H7.2z', '#383838'),
+  warn: f('M8 1.4 15.2 14H.8z', '#FFC107') + f('M7.2 5.6h1.6v4.2H7.2zM7.2 10.8h1.6v1.6H7.2z', '#2A2A2A'), error: f('M5 1.4h6L14.6 5v6L11 14.6H5L1.4 11V5z', '#FF534A') + f('M7.2 4h1.6v5H7.2zM7.2 10.2h1.6V12H7.2z', '#fff'),
+  picker: `<circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/>`,
+  dropper: f('M10.2 2.2a1.9 1.9 0 0 1 2.8 0l.8.8a1.9 1.9 0 0 1 0 2.8L12 7.6 8.4 4z') + s('M9.6 5.4 3.6 11.4l-.8 2 2-.8 6-6', 1.2),
+  refresh: s('M12.8 6A5.2 5.2 0 1 0 13.2 9M13 2.8V6H9.8', 1.4), maximize: s('M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3', 1.3), link: s('M6.6 9.4l3-3M7.4 4.8l1.4-1.4a2.6 2.6 0 0 1 3.7 3.7L11 8.5M8.6 11.2l-1.4 1.4a2.6 2.6 0 0 1-3.7-3.7L5 7.5', 1.3),
+  star: f('M8 1.6l1.9 4.2 4.5.5-3.4 3 1 4.5L8 11.5l-4 2.3 1-4.5-3.4-3 4.5-.5z'), filter: f('M2 3h12l-4.6 5.4V13l-2.8 1V8.4z'), export: s('M8 10V2.4M5 5l3-3 3 3M3 8.6V13.4h10V8.6', 1.4), key: f('M8 3.4 12.6 8 8 12.6 3.4 8z'),
+  // Transport
+  play: f('M4 2.6v10.8L13 8z'), pause: f('M4 3h3v10H4zM9 3h3v10H9z'), step: f('M3 3v10l7-5zM11 3h2v10h-2z'),
+  // Tools
+  hand: s('M5.2 9.6V4.4a1 1 0 0 1 2 0V8M7.2 7.6V3a1 1 0 0 1 2 0v4.6M9.2 7.6V3.8a1 1 0 0 1 2 0v4.4M11.2 8V5.6a1 1 0 0 1 2 0v4.2c0 2.8-1.6 4.6-4.2 4.6-2 0-3-.8-4-2.4L2.8 8.6c-.6-1 .6-1.9 1.4-1.1l1 1.2', 1.1),
+  move: s('M8 2v12M2 8h12', 1.2) + f('M8 .8 10.2 3.6H5.8zM8 15.2 5.8 12.4h4.4zM.8 8 3.6 5.8v4.4zM15.2 8l-2.8 2.2V5.8z'),
+  rotate: s('M13 6.4A5.4 5.4 0 0 0 3.2 5M3 9.6a5.4 5.4 0 0 0 9.8 1.4', 1.4) + f('M13.9 2.8v4.4H9.5zM2.1 13.2V8.8h4.4z'),
+  scale: s('M2.5 7.5v6h6v-6zM8.5 2.5h5v5M13.2 2.8 9 7', 1.3), rect: s('M3.4 3.4h9.2v9.2H3.4z', 1.1) + f('M1.8 1.8H5V5H1.8zM11 1.8h3.2V5H11zM1.8 11H5v3.2H1.8zM11 11h3.2v3.2H11z') + f('M7 7h2v2H7z'),
+  transform: `<circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.1"/>` + s('M8 3.4v9.2M3.4 8h9.2', 1) + f('M8 .6 9.7 3H6.3zM8 15.4 6.3 13h3.4zM.6 8 3 6.3v3.4zM15.4 8 13 9.7V6.3z'),
+  pivotCenter: s('M2.6 2.6h10.8v10.8H2.6z', 1.1) + `<circle cx="8" cy="8" r="2" fill="${R}"/>`, pivotPivot: s('M2.6 2.6h10.8v10.8H2.6z', 1.1) + `<circle cx="4.6" cy="11.4" r="2" fill="${R}"/>`,
+  local: s('M8 1.8 13.4 4.8v6.4L8 14.2 2.6 11.2V4.8zM8 8v6.2M8 8 2.6 4.8M8 8l5.4-3.2', 1.1), global: `<circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.1"/>` + s('M2.4 8h11.2M8 2.2c4 3.6 4 8 0 11.6M8 2.2c-4 3.6-4 8 0 11.6', 1),
+  snap: s('M2 2v12M6 2v12M10 2v12M14 2v12M2 2h12M2 6h12M2 10h12M2 14h12', 0.8, 'opacity=".55"') + f('M8 6.6 13 14H3z', T), grid: s('M2 5h12M2 8h12M2 11h12M5 2v12M8 2v12M11 2v12', 1),
+  // Windows
+  hierarchy: s('M2.5 3.5h5M4 3.5v9M4 7.8h4M4 12.4h4', 1.2) + f('M9 6.4h5v2.8H9zM9 11h5v2.8H9z'), scene: s('M5.4 2v12M10.6 2v12M2 5.4h12M2 10.6h12', 1.3), game: f('M4.6 4.4h6.8a3.6 3.6 0 0 1 3.4 3.4l.4 2.8a1.7 1.7 0 0 1-3 1.3l-1.4-1.7H5.2l-1.4 1.7a1.7 1.7 0 0 1-3-1.3l.4-2.8a3.6 3.6 0 0 1 3.4-3.4z') + f('M4.4 6h1.2v1.2h1.2v1.2H5.6v1.2H4.4V8.4H3.2V7.2h1.2zM10 6.2h1.4v1.4H10zM11.6 8h1.4v1.4h-1.4z', '#3C3C3C'),
+  inspector: `<circle cx="8" cy="8" r="6.2" fill="currentColor"/>` + f('M7 7h2v5H7zM7 3.8h2v2H7z', '#3C3C3C'), project: f('M1.5 3h5l1.4 1.7h6.6V13h-13z'), console: s('M1.8 2.6h12.4v10.8H1.8z', 1.1) + s('M4 6l2.2 2L4 10M7.6 10.6H11', 1.2),
+  animation: `<circle cx="8" cy="8" r="6" fill="currentColor"/>` + s('M8 4.4V8l2.6 1.8', 1.4, 'style="color:#3C3C3C"'), code: s('M5 4 1.4 8 5 12M11 4l3.6 4-3.6 4M9.2 3 6.8 13', 1.3), lighting: f('M8 1.4a4.4 4.4 0 0 1 2.6 8v1.4H5.4V9.4A4.4 4.4 0 0 1 8 1.4zM5.8 11.8h4.4V13H5.8zM6.6 13.8h2.8v1H6.6z'),
+  sun: `<circle cx="8" cy="8" r="2.8" fill="currentColor"/>` + s('M8 1.4v2M8 12.6v2M1.4 8h2M12.6 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4', 1.2), fx: s('M2 12.8l6-6M8.6 2.4l.6 2 2 .6-2 .6-.6 2-.6-2-2-.6 2-.6zM12.4 8.4l.4 1.4 1.4.4-1.4.4-.4 1.4-.4-1.4-1.4-.4 1.4-.4z', 1.1), gizmos: s('M8 8.6V2.4M8 8.6l5 3.4M8 8.6 3 12', 1.3) + f('M8 .8 9.6 3.4H6.4zM14.6 13l-3-.2 1.6-2.6zM1.4 13l1.4-2.8 1.6 2.6z'), speaker: f('M2 6h2.6L8 3v10L4.6 10H2z') + s('M10 6a2.8 2.8 0 0 1 0 4M11.8 4a5.4 5.4 0 0 1 0 8', 1.1), speakerOff: f('M2 6h2.6L8 3v10L4.6 10H2z') + s('M10.4 6.2l3.6 3.6M14 6.2l-3.6 3.6', 1.2),
+  // Objects and components
+  gameobject: cube('#E3E3E3', '#B0B0B0', '#CFCFCF'), prefab: cube('#A9E0F7', '#6CB9DC', '#8BCFEB'), prefabMissing: cube('#F0A29A', '#C96A60', '#DE857B'), sceneAsset: f('M8 1.6 13.6 4.8v6.4L8 14.4 2.4 11.2V4.8z', 'none', 'stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"') + s('M8 8 13.4 4.9M8 8v6.2M8 8 2.6 4.9', 1.3),
+  transformAxes: sc('M8 9V2.4', G, 1.6) + sc('M8 9l5.4 3.6', R, 1.6) + sc('M8 9l-5.4 3.6', B, 1.6) + f('M8 .4 9.8 3.4H6.2z', G) + f('M15.2 13.8l-3.4-.3 1.8-3z', R) + f('M.8 13.8l1.6-3.3 1.8 3z', B),
+  meshfilter: sc('M8 1.8 13.6 5v6L8 14.2 2.4 11V5z', '#C4C4C4', 1) + sc('M8 8.2V14M8 8.2 2.6 5.1M8 8.2l5.4-3.1M2.4 11 8 8.2l5.6 2.8M8 1.8v6.4', '#C4C4C4', 0.8), meshrenderer: cube('#8FD3E8', '#3E89A3', '#5FB0CC') + sc('M8 7.6v7M8 7.6 2 4.4M8 7.6l6-3.2', '#383838', 0.7),
+  light: f('M8 1.2a4.6 4.6 0 0 1 2.7 8.3v1.6H5.3V9.5A4.6 4.6 0 0 1 8 1.2z', Y) + f('M5.6 12h4.8v1.2H5.6zM6.6 14h2.8v1H6.6z', '#C4C4C4'), camera: f('M1.6 5.4h8.8v7.2H1.6zM10.8 8l3.8-2.4v6.8L10.8 10z', '#C4C4C4') + '<circle cx="4" cy="3.6" r="2" fill="#C4C4C4"/><circle cx="8.4" cy="3.4" r="2.2" fill="#C4C4C4"/>',
+  rigidbody: `<circle cx="8" cy="8" r="6.4" fill="${L}"/>` + f('M8 1.6A6.4 6.4 0 0 1 14.4 8H8zM8 14.4A6.4 6.4 0 0 1 1.6 8H8z', '#2E4F22'), boxcollider: sc('M8 1.8 13.6 4.8v6.4L8 14.2 2.4 11.2V4.8zM8 8v6M8 8 2.6 5M8 8l5.4-3', L, 1.2), spherecollider: `<circle cx="8" cy="8" r="6" fill="none" stroke="${L}" stroke-width="1.2"/>` + sc('M2 8c3 2.4 9 2.4 12 0M8 2c-2.6 3-2.6 9 0 12', L, 1), capsulecollider: `<rect x="4" y="1.4" width="8" height="13.2" rx="4" fill="none" stroke="${L}" stroke-width="1.2"/>` + sc('M4 5.6c2 1.4 6 1.4 8 0M4 10.4c2 1.4 6 1.4 8 0', L, 1), meshcollider: sc('M2 12 5 3l6-.6L14 9l-4 5zM5 3l2.4 6L14 9M7.4 9 2 12M7.4 9l2.6 5M11 2.4 7.4 9', L, 1),
+  charactercontroller: `<circle cx="8" cy="3.4" r="2.2" fill="${L}"/>` + sc('M8 6v4M8 7.4 4.6 9M8 7.4 11.4 9M8 10l-2.2 4.4M8 10l2.2 4.4', L, 1.6), joint: sc('M4 12a2.4 2.4 0 1 1 1.8-4L10 4.6a2.4 2.4 0 1 1 1.6 2', L, 1.4) + `<circle cx="4" cy="9.8" r="1" fill="${L}"/><circle cx="12" cy="4.4" r="1" fill="${L}"/>`,
+  audiosource: f('M1.6 5.8h2.8L8 2.6v10.8L4.4 10.2H1.6z', Y) + sc('M10 5.8a3 3 0 0 1 0 4.4M12 3.8a6 6 0 0 1 0 8.4', Y, 1.3), audiolistener: sc('M3.4 10V7.6a4.6 4.6 0 0 1 9.2 0V10', '#C4C4C4', 1.4) + f('M2.2 8.8h2.8V13H2.2zM11 8.8h2.8V13H11z', '#C4C4C4'),
+  particles: `<circle cx="8" cy="8" r="2.4" fill="#fff"/><circle cx="3.4" cy="4.2" r="1.4" fill="${Y}"/><circle cx="12.4" cy="3.8" r="1.8" fill="${T}"/><circle cx="12.8" cy="11.6" r="1.3" fill="${R}"/><circle cx="4" cy="12" r="1.8" fill="${G}"/>`, animator: sc('M2 4h4l3 4-3 4H2M9 8h5', '#C4C4C4', 1.4) + f('M14.6 8 12 10V6z', '#C4C4C4'),
+  script: f('M2.6 1.4h7L13.4 5v9.6H2.6z', '#E8E8E8') + sc('M6 6.6 5.2 12M9.4 6.6 8.6 12M4.4 8.2h6.4M4 10.4h6.4', '#3E89A3', 1.1), textmesh: f('M2.4 2.6h11.2v3H12.2l-.6-1.4H9v7.6l1.6.5v1.1H5.4v-1.1l1.6-.5V4.2H4.4l-.6 1.4H2.4z', '#C4C4C4'), sprite: sc('M2 3h12v10H2z', '#C4C4C4', 1.2) + f('M3 12 6.4 7l2.4 3 1.6-1.8L13 12z', G) + `<circle cx="11" cy="5.6" r="1.2" fill="${Y}"/>`,
+  model: cube('#BFE6F2', '#7FB5C6', '#9ECFDF') + sc('M5 2.9l6 3.1v3', '#383838', 0.9), line: sc('M2 13C5 3 9 14 14 3', P, 1.8), trail: f('M1.4 13.6C5 13 10 9.6 12 5l2.2 1C11.6 11.4 6 14.2 1.4 13.6z', P, 'opacity=".75"') + `<circle cx="13" cy="4.4" r="2" fill="#fff"/>`, post: f('M8 1.6A6.4 6.4 0 0 1 13.6 4.8H8z', R) + f('M13.6 4.8a6.4 6.4 0 0 1 0 6.4L10.8 6.4z', Y) + f('M13.6 11.2A6.4 6.4 0 0 1 8 14.4l2.8-4.8z', G) + f('M8 14.4a6.4 6.4 0 0 1-5.6-3.2H8z', T) + f('M2.4 11.2a6.4 6.4 0 0 1 0-6.4l2.8 4.8z', B) + f('M2.4 4.8A6.4 6.4 0 0 1 8 1.6L5.2 6.4z', P), orbit: sc('M13.4 8c0 1.7-2.4 3-5.4 3S2.6 9.7 2.6 8 5 5 8 5', '#C4C4C4', 1.3) + f('M8 2.6v4.8L11.4 5z', '#C4C4C4') + `<circle cx="8" cy="8.4" r="1.3" fill="${O}"/>`,
+  // Assets
+  material: `<circle cx="8" cy="8" r="6.2" fill="${O}"/><circle cx="6" cy="5.8" r="1.8" fill="#fff" opacity=".7"/>`, texture: f('M2 2h12v12H2z', '#C4C4C4') + f('M2 2h6v6H2zM8 8h6v6H8z', '#7C7C7C'), physicmaterial: `<circle cx="8" cy="6" r="4" fill="${L}"/>` + sc('M3 13.6c2-2.4 8-2.4 10 0', '#C4C4C4', 1.3), audioclip: f('M6 3.4 13 2v8.6a2.2 2.2 0 1 1-1.4-2V4.8l-4.2.8v6.6A2.2 2.2 0 1 1 6 10.2z', Y),
+  folder: f('M1.4 3h5l1.5 1.8h6.7V13H1.4z', '#C9C9C9'), folderOpen: f('M1.4 3h5l1.5 1.8H13V6H3.6L1.4 11z', '#C9C9C9') + f('M4 6.8h11.2L13 13H1.8z', '#DCDCDC'), html: f('M2.6 1.4h7L13.4 5v9.6H2.6z', '#E8E8E8') + sc('M6 7.4 4.4 9.4 6 11.4M10 7.4l1.6 2-1.6 2', '#D2623A', 1.2), css: f('M2.6 1.4h7L13.4 5v9.6H2.6z', '#E8E8E8') + sc('M6.4 7c-1 0-1 .6-1 1.2s0 1.2-.8 1.2c.8 0 .8.6.8 1.2s0 1.2 1 1.2M9.6 7c1 0 1 .6 1 1.2s0 1.2.8 1.2c-.8 0-.8.6-.8 1.2s0 1.2-1 1.2', '#3E7FC1', 1), file: f('M2.6 1.4h7L13.4 5v9.6H2.6z', '#E8E8E8') + sc('M5 7.4h6M5 9.4h6M5 11.4h4', '#8A8A8A', 0.9), claude: s('M8 2v12M2 8h12M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4', 1.5),
+};
+
+export function Icon({ name, size = 16, class: cls = '', title }: { name: string; size?: number; class?: string; title?: string }) {
+  return <svg class={`ic ${cls}`} width={size} height={size} viewBox="0 0 16 16" aria-hidden={title ? undefined : true} role={title ? 'img' : undefined} aria-label={title} dangerouslySetInnerHTML={{ __html: ICONS[name] ?? ICONS.file }} />;
+}
+export const iconSvg = (name: string, size = 16, colour = '#C4C4C4') => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 16 16" color="${colour}">${ICONS[name] ?? ''}</svg>`;
+export const hasIcon = (n: string) => n in ICONS;

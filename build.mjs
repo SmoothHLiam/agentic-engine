@@ -27,7 +27,7 @@ const packWasm = {
       const src = await readFile(a.path, 'utf8');
       const re = /(\w+)\(\w+\.toByteArray\("([A-Za-z0-9+/=]{100000,})"\)\.buffer\)/;
       if (!re.test(src)) throw new Error('Rapier changed how it embeds its WASM; update packWasm in build.mjs.');
-      const out = src.replace(re, (_, fn, b64) => `${fn}(yield __inflate("${gzipSync(Buffer.from(b64, 'base64'), { level: 9 }).toString('base64')}"))`);
+      const out = src.replace(re, (_, fn, b64) => `${fn}({module_or_path:yield __inflate("${gzipSync(Buffer.from(b64, 'base64'), { level: 9 }).toString('base64')}")})`);
       const inflate = 'const __inflate = async (b) => new Response(new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();\n';
       return { contents: inflate + out.replace(/\n\/\/# sourceMappingURL=.*$/, ''), loader: 'js' };
     });
@@ -42,9 +42,10 @@ const jobs = [
   { entryPoints: ['src/runtime/physics-backend.ts'], outfile: `${RUNTIME}/physics.js`, format: 'esm', plugins: [packWasm] },
   { entryPoints: ['src/runtime/standalone.ts'], outfile: `${RUNTIME}/standalone.js`, format: 'iife', logOverride: { 'empty-import-meta': 'silent' } },
   { entryPoints: ['src/runtime/standalone-physics.ts'], outfile: `${RUNTIME}/standalone-physics.js`, format: 'iife', plugins: [packWasm] },
-  ...(existsSync('src/bridge/bridge.ts') ? [{ entryPoints: ['src/bridge/bridge.ts'], outfile: `${OUT}/editor/bridge.js`, format: 'iife', minify: true }] : []),
-  ...(existsSync('src/bridge/overrides.ts') ? [{ entryPoints: ['src/bridge/overrides.ts'], outfile: `${OUT}/editor/overrides.js`, format: 'iife', minify: true }] : []),
-  ...(existsSync('src/editor/main.tsx') ? [{ entryPoints: ['src/editor/main.tsx'], outfile: `${OUT}/editor/editor.js`, format: 'esm', jsx: 'automatic', jsxImportSource: 'preact', loader: { '.css': 'css', '.woff2': 'file' }, assetNames: '[name]' }] : []),
+  ...(existsSync('src/bridge/bridge.ts') ? [{ entryPoints: ['src/bridge/bridge.ts'], outfile: `${OUT}/editor/bridge.js`, format: 'iife', minify: true, supported: { 'template-literal': false } }] : []),
+  { entryPoints: ['src/bridge/files.ts'], outfile: `${OUT}/editor/files.js`, format: 'iife', minify: true, supported: { 'template-literal': false } },
+  ...(existsSync('src/bridge/overrides.ts') ? [{ entryPoints: ['src/bridge/overrides.ts'], outfile: `${OUT}/editor/overrides.js`, format: 'iife', minify: true, supported: { 'template-literal': false } }] : []),
+  ...(existsSync('src/editor/main.tsx') ? [{ entryPoints: ['src/editor/main.tsx'], outdir: `${OUT}/editor`, entryNames: 'editor', chunkNames: 'chunks/[name]-[hash]', splitting: true, format: 'esm', jsx: 'automatic', jsxImportSource: 'preact', external: ['../fonts/*'] }] : []),
   ...(existsSync('src/cli/validate.ts') ? [{ entryPoints: ['src/cli/validate.ts'], outfile: 'skills/agentic-engine/scripts/validate.mjs', format: 'esm', platform: 'node', minify: false, banner: { js: '// Built from src/cli/validate.ts in the agentic-engine repository. Edit that file, then run `npm run build`.' } }] : []),
 ];
 
