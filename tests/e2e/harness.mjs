@@ -1,9 +1,11 @@
 // Starts the built site and a browser for the end-to-end tests.
 import { createServer } from 'node:http';
-import { readFile, mkdir } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { access, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 const require = createRequire(import.meta.url);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -29,6 +31,24 @@ export async function startServer() {
   return { url: `http://localhost:${server.address().port}/`, close: () => server.close() };
 }
 
+const run = promisify(execFile), OLD = path.join(ROOT, 'node_modules/.three-versions'), fetching = new Map();
+/** The folder of a three.js release. Older ones, used to test pages written for them, are fetched from npm once. */
+async function three(version) {
+  const v = /^\d+\.\d+\.\d+$/.exec(version)?.[0], dir = path.join(OLD, v ?? '');
+  if (!v) throw new Error('Not a version: ' + version);
+  if (v === '0.188.0') return path.join(ROOT, 'node_modules/three');
+  if (!fetching.has(v)) fetching.set(v, access(dir).catch(async () => {
+    await mkdir(OLD, { recursive: true });
+    const tmp = await mkdtemp(path.join(OLD, 'tmp-'));
+    await run('npm', ['pack', `three@${v}`, '--silent', '--pack-destination', tmp]);
+    await run('tar', ['-xzf', path.join(tmp, `three-${v}.tgz`), '-C', tmp]);
+    await rename(path.join(tmp, 'package'), dir).catch(() => access(dir)); // Another test may have been quicker.
+    await rm(tmp, { recursive: true, force: true });
+  }));
+  await fetching.get(v);
+  return dir;
+}
+
 /** Serves the CDN and GitHub Pages addresses that exported pages use from local files. */
 export async function routeCdn(ctx) {
   const local = (rel) => async (route) => { try { const f = await fileFor(rel(new URL(route.request().url()))); await route.fulfill({ body: f.body, contentType: f.type, headers: { 'access-control-allow-origin': '*' } }); } catch { await route.fulfill({ status: 404, body: 'Not found' }); } };
@@ -36,12 +56,11 @@ export async function routeCdn(ctx) {
   await ctx.route(/https:\/\/(cdn\.jsdelivr\.net\/npm|unpkg\.com)\/three@[^/]+\//, async (route) => {
     const u = new URL(route.request().url());
     const m = /three@([^/]+)\/(.*)$/.exec(u.pathname);
-    const dir = m[1].startsWith('0.188') ? 'node_modules/three' : `node_modules/.three-versions/${m[1]}`;
-    try { const b = await readFile(path.join(ROOT, dir, m[2])); await route.fulfill({ body: b, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }); } catch { await route.fulfill({ status: 404, body: 'Not found: ' + u.pathname }); }
+    try { const b = await readFile(path.join(await three(m[1]), m[2])); await route.fulfill({ body: b, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }); } catch { await route.fulfill({ status: 404, body: 'Not found: ' + u.pathname }); }
   });
   await ctx.route('https://cdnjs.cloudflare.com/ajax/libs/three.js/**', async (route) => {
     const m = /three\.js\/r?([^/]+)\/(.*)$/.exec(new URL(route.request().url()).pathname);
-    try { const b = await readFile(path.join(ROOT, `node_modules/.three-versions/0.${m[1]}.0/build/${m[2]}`)); await route.fulfill({ body: b, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }); } catch { await route.fulfill({ status: 404, body: 'Not found' }); }
+    try { const b = await readFile(path.join(await three(`0.${m[1]}.0`), 'build', m[2])); await route.fulfill({ body: b, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }); } catch { await route.fulfill({ status: 404, body: 'Not found' }); }
   });
 }
 

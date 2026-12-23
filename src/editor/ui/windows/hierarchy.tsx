@@ -100,7 +100,7 @@ export function Hierarchy() {
   const first = Math.max(0, Math.floor(scroll.y / h) - 4), shown = rows.slice(first, first + Math.ceil(scroll.h / h) + 9), sceneSel = ed.selection?.kind === 'scene';
   const scenes = ed.native?.blocks ?? [], title = ed.native?.stage ?? b?.sceneName ?? '';
   return <>
-    <div class="tbar"><button title="Create" aria-label="Create" onClick={(e) => openMenu(createMenu(ed.play === 'stopped' ? null : null), e.currentTarget)}><Icon name="plus" size={14} /><Icon name="down" size={9} /></button>
+    <div class="tbar"><button title="Create" aria-label="Create" onClick={(e) => openMenu(createMenu(null), e.currentTarget)}><Icon name="plus" size={14} /><Icon name="down" size={9} /></button>
       <label class="search"><Icon name="search" size={12} /><input placeholder="All" aria-label="Search the hierarchy" value={q} onInput={(e) => setQ(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur(); } hold(e); }} />{q && <button aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={10} /></button>}</label></div>
     <div class="tree" ref={box} tabIndex={0} role="tree" aria-label="Hierarchy" onKeyDown={key} onScroll={(e) => setScroll({ y: e.currentTarget.scrollTop, h: e.currentTarget.clientHeight })}
       onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as Element).classList.contains('inner')) { if (e.button === 0) ed.select(null); } }}
