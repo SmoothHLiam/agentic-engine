@@ -42,6 +42,8 @@ export const store = {
 
 interface Events {
   project: void; scene: void; selection: void; play: void; console: void; tool: void; prefs: void; files: void; history: void; layout: void; assets: void; status: void; view: void;
+  /** A three.js page has shown its scene for the first time. */
+  opened: void;
   /** Ask the code window to show a place in a file. */
   reveal: { path: string; from: number; to?: number; focus?: boolean };
   /** Ask the Scene view to frame these objects. */
@@ -84,8 +86,8 @@ export class Editor extends Emitter<Events> {
     this.project = p;
     const html = parseHtml(p.mainText);
     this.logs = this.logs.filter((l) => l.source === 'editor');
-    p.capture = () => ({ sel: this.selection && structuredClone(this.selection), back: this.native?.state() });
-    p.restore = (s) => { this.native?.restore(s?.back); this.restoreSel = s ? s.sel : null; this.restoring = true; };
+    p.capture = () => ({ sel: this.selection && structuredClone(this.selection), back: (this.backend as any)?.state?.() });
+    p.restore = (s) => { (this.backend as any)?.restore?.(s?.back); this.restoreSel = s ? s.sel : null; this.restoring = true; };
     this.backend = html.scenes.length ? new NativeBackend(p) : usesThree(html, p.mainText) && this.makeLive ? this.makeLive(this) : null;
     this.wire();
     this.selection = null;

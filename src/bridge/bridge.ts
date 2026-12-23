@@ -21,6 +21,17 @@ let engine: any = null;
 let capture: Capture | null = null;
 const post = (m: any, transfer: Transferable[] = []) => { try { parent.postMessage({ __ae: 1, ...m }, '*', transfer); } catch (e) { parent.postMessage({ __ae: 1, t: 'log', level: 'warn', text: 'The editor could not read part of this page: ' + e, stack: '' }, '*'); } };
 
+// ---------------------------------------------------------------- timers
+
+const later = window.setTimeout.bind(window), every = window.setInterval.bind(window), forget = window.clearTimeout.bind(window);
+/** While timers are stopped, what they would have run waits here. */
+const due = new Map<number, () => void>();
+let timersHeld = false;
+window.setTimeout = ((f: any, ms?: number, ...a: any[]) => { if (typeof f !== 'function') return later(f, ms); const id: number = later(() => { if (timersHeld) due.set(id, () => f(...a)); else f(...a); }, ms); return id; }) as any;
+window.setInterval = ((f: any, ms?: number, ...a: any[]) => (typeof f === 'function' ? every(() => { if (!timersHeld) f(...a); }, ms) : every(f, ms))) as any;
+window.clearTimeout = ((id: number) => { due.delete(id); forget(id); }) as any;
+function holdTimers(v: boolean): void { timersHeld = v; if (!v) { const list = [...due.values()]; due.clear(); for (const f of list) later(f, 0); } }
+
 // ---------------------------------------------------------------- storage
 
 /** Sandboxed frames have no localStorage, and many games crash without one. */
@@ -28,7 +39,7 @@ const post = (m: any, transfer: Transferable[] = []) => { try { parent.postMessa
   const make = (init: Record<string, string>, save: boolean) => {
     const m = new Map(Object.entries(init));
     let timer = 0;
-    const changed = () => { if (!save) return; clearTimeout(timer); timer = window.setTimeout(() => post({ t: 'store', data: Object.fromEntries(m) }), 100); };
+    const changed = () => { if (!save) return; forget(timer); timer = later(() => post({ t: 'store', data: Object.fromEntries(m) }), 100); };
     const api = { getItem: (k: any) => m.get(String(k)) ?? null, setItem: (k: any, v: any) => { m.set(String(k), String(v)); changed(); }, removeItem: (k: any) => { m.delete(String(k)); changed(); }, clear: () => { m.clear(); changed(); }, key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size; } };
     return new Proxy(api as any, { get: (t, k) => (k in t ? t[k] : m.get(String(k))), set: (t, k, v) => { t.setItem(k, v); return true; }, deleteProperty: (t, k) => { t.removeItem(k); return true; } });
   };
@@ -71,7 +82,7 @@ function format(args: any[]): string {
 const trace = (s = '') => s.split('\n').filter((l) => /:\d+:\d+/.test(l) && !new RegExp(`(srcdoc|blob:[^)]*):${cfg.line}:`).test(l)).slice(0, 12).map((l) => l.trim().replace(/data:text\/javascript[^:)]*/g, 'module')).join('\n');
 
 let budget = 400;
-setInterval(() => { if (budget <= 0) post({ t: 'log', level: 'warn', text: 'The page is logging too fast. Some messages were left out.', stack: '' }); budget = 400; }, 1000);
+every(() => { if (budget <= 0) post({ t: 'log', level: 'warn', text: 'The page is logging too fast. Some messages were left out.', stack: '' }); budget = 400; }, 1000);
 for (const [k, level] of [['log', 'log'], ['info', 'log'], ['debug', 'log'], ['warn', 'warn'], ['error', 'error'], ['trace', 'log'], ['table', 'log'], ['dir', 'log']] as const) {
   (console as any)[k] = (...a: any[]) => {
     (real as any)[k].apply(console, a);
@@ -96,7 +107,7 @@ addEventListener('unhandledrejection', (e) => { const r: any = e.reason; post({ 
 // ---------------------------------------------------------------- sound
 
 const gains = new Set<GainNode>();
-let muted = cfg.muted;
+let muted = cfg.muted || cfg.mode === 'preview';
 const route = AudioNode.prototype.connect;
 AudioNode.prototype.connect = function (this: AudioNode, to: any, ...r: any[]) {
   if (to instanceof AudioDestinationNode && !(to instanceof (window as any).OfflineAudioContext)) {
@@ -109,9 +120,14 @@ const mute = (v: boolean) => { muted = v; for (const g of gains) g.gain.value = 
 
 // ---------------------------------------------------------------- frames: pausing, stepping, counting
 
-const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window), now0 = performance.now.bind(performance);
+const raf0 = window.requestAnimationFrame.bind(window), caf0 = window.cancelAnimationFrame.bind(window), now0 = performance.now.bind(performance);
+/** Browsers give no frames to a page that sits behind another tab of the editor. A timer steps in. */
+const spare = new Map<number, number>();
+const caf = (id: number): void => { forget(spare.get(id)!); spare.delete(id); caf0(id); };
+const raf = (f: FrameRequestCallback): number => { const id: number = raf0((t) => { caf(id); f(t); }), wait = () => { if (document.hidden && cfg.mode === 'play') { spare.set(id, later(wait, 500)); return; } caf(id); f(now0()); }; spare.set(id, later(wait, cfg.mode === 'play' ? 45 : 90)); return id; };
 let paused = false, offset = 0, pausedAt = 0, waiting = new Map<number, FrameRequestCallback>(), ids = 1, frames = 0, spent = 0, lastStat = now0();
 performance.now = () => (paused ? pausedAt : now0()) - offset;
+if (cfg.mode === 'preview') { const date0 = Date.now, t0 = date0() - now0(); Date.now = () => (paused ? Math.round(t0 + pausedAt) : date0()); for (const k of ['alert', 'print'] as const) (window as any)[k] = () => {}; }
 const live = new Map<number, number>();
 window.requestAnimationFrame = (f) => {
   const id = ids++;
@@ -123,9 +139,10 @@ window.cancelAnimationFrame = (id) => { waiting.delete(id); const r = live.get(i
 function setPaused(p: boolean): void {
   if (p === paused) return;
   if (p) { pausedAt = now0(); paused = true; } else { offset += now0() - pausedAt; paused = false; const w = waiting; waiting = new Map(); for (const f of w.values()) window.requestAnimationFrame(f); }
+  if (cfg.mode === 'play') holdTimers(p);
   engine?.pause(p);
 }
-function step(): void { if (engine) { engine.step(); return; } const w = waiting; waiting = new Map(); pausedAt += 1000 / 60; for (const f of w.values()) { try { f(pausedAt - offset); } catch (e) { console.error(e); } } }
+function step(ms = 1000 / 60): void { if (engine) { engine.step(); return; } const w = waiting; waiting = new Map(); pausedAt += ms; for (const f of w.values()) { try { f(pausedAt - offset); } catch (e) { console.error(e); } } }
 
 function count(): void { raf(count); if (!paused) frames++; const n = now0(); if (n - lastStat < 400) return; const r = engine?.renderer ?? capture?.renderer, i = r?.info; post({ t: 'stats', fps: paused ? 0 : (frames * 1000) / (n - lastStat), ms: frames ? spent / frames : 0, calls: i?.render.calls ?? 0, tris: i?.render.triangles ?? 0, geometries: i?.memory.geometries ?? 0, textures: i?.memory.textures ?? 0, programs: i?.programs?.length ?? 0, w: r?.domElement.width ?? innerWidth, h: r?.domElement.height ?? innerHeight, objects: engine ? engine.world.byId.size : undefined }); frames = 0; spent = 0; lastStat = n; }
 raf(() => count());
@@ -192,7 +209,7 @@ const compAt = (id: string, type: string, nth: number) => engine?.world.byId.get
 
 // ---------------------------------------------------------------- plain three.js pages
 
-if (cfg.kind === 'live') capture = installCapture(cfg.mode, post);
+if (cfg.kind === 'live') capture = installCapture(cfg.mode, post, { hold: () => setPaused(true), holdTimers: () => holdTimers(true), tick: step, paused: () => paused, raf, later });
 
 // ---------------------------------------------------------------- orders from the editor
 

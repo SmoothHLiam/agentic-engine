@@ -6,44 +6,53 @@ import { fmt, nicify, type AssetKind } from '../../shared/values.ts';
 import { SCRIPTS, shapeMarkup } from './templates.ts';
 import { ask, SEP, type MenuItem } from '../ui/overlay.tsx';
 import type { AssetRef } from './native.ts';
+import { CREATE, type LiveBackend } from './live.ts';
 
 const live = () => ed.backend?.kind === 'live';
 /** Where new things appear: in front of the Scene view, or at the parent. */
 const place = (parent: string | null) => (parent || !view ? null : view.pivot.toArray().map((n) => Math.round(n * 100) / 100));
 const posAttr = (p: number[] | null) => (p && p.some((n) => n) ? ` position="${p.map((n) => fmt(n, 2)).join(' ')}"` : '');
 
-export function blockedReason(): string | null {
+export function blockedReason(playing = false): string | null {
   if (!ed.backend) return 'Open a 3D page first.';
-  if (ed.play !== 'stopped') return 'Stop the game before changing the scene.';
-  return ed.backend.blocked;
+  if (ed.play !== 'stopped' && !(playing && live())) return 'Stop the game before changing the scene.';
+  return ed.backend.blocked ?? ed.backend.busy ?? null;
 }
 /** Runs an edit, or says why it can't be done right now. */
 export function edit(fn: () => void): void { const r = blockedReason(); if (r) ed.notify(r, 'warn'); else fn(); }
+/** The same for changing a value, which a three.js page also accepts while it plays. */
+export function tweak(fn: () => void): void { const r = blockedReason(true); if (r) ed.notify(r, 'warn'); else fn(); }
 
 function add(markup: (p: number[] | null, name: string) => string, base: string, parent: string | null): void {
   edit(() => {
     const n = ed.native;
-    if (!n) { ed.notify("This is a plain three.js page. New objects come from its own code."); return; }
+    if (!n) return;
     const id = n.create(markup(place(parent), encodeAttr(n.uniqueName(base, parent))), parent, `Create ${base}`);
     if (id) ed.select(id);
   });
 }
-export const createEmpty = (parent: string | null = null) => add((p, n) => `<object name="${n}"${posAttr(p)}/>`, 'GameObject', parent);
+export const createEmpty = (parent: string | null = null): void => (live() ? edit(() => (ed.backend as LiveBackend).create('empty', place(null) ?? [0, 0, 0])) : add((p, n) => `<object name="${n}"${posAttr(p)}/>`, 'GameObject', parent));
 export const createShape = (shape: string, parent: string | null = null) => add((p, n) => shapeMarkup(shape, n, p), shapeDef(shape)!.label, parent);
 export function createWith(base: string, comps: string, parent: string | null = null, attrs = ''): void { add((p, n) => `<object name="${n}"${posAttr(p)}${attrs}>\n  ${comps}\n</object>`, base, parent); }
 
 const LIGHTS: [string, string, string][] = [['Directional Light', '<Light type="directional" color="#FFF4D6" shadows="soft"/>', ' rotation="-50 30 0"'], ['Point Light', '<Light type="point"/>', ''], ['Spotlight', '<Light type="spot" range="12" intensity="2" shadows="soft"/>', ' rotation="-90 0 0"'], ['Hemisphere Light', '<Light type="hemisphere" color="#BFD6FF" intensity="0.6"/>', '']];
 
+/** In a three.js page, new objects are written into its code. */
+function liveMenu(): MenuItem[] {
+  const b = ed.backend as LiveBackend, item = (k: string): MenuItem => ({ label: CREATE[k].name, run: () => edit(() => b.create(k, place(null) ?? [0, 0, 0])) });
+  return [{ ...item('empty'), label: 'Create Empty', key: 'Ctrl+Shift+N' }, { label: '3D Object', sub: ['cube', 'sphere', 'capsule', 'cylinder', 'plane', 'cone', 'torus'].map(item) }, { label: 'Light', sub: ['directional', 'point', 'spot', 'hemisphere'].map(item) }];
+}
+
 /** The GameObject menu, also used by the Hierarchy's + button and right-click. */
 export function createMenu(parent: string | null = null): MenuItem[] {
-  const off = live();
+  if (live()) return liveMenu();
   return [
-    { label: 'Create Empty', key: parent ? 'Alt+Shift+N' : 'Ctrl+Shift+N', disabled: off, run: () => createEmpty(parent) },
-    { label: '3D Object', disabled: off, sub: [...SHAPES.filter((s) => s.unity).map((s) => ({ label: s.label, run: () => createShape(s.value, parent) })), SEP, ...SHAPES.filter((s) => !s.unity).map((s) => ({ label: s.label, run: () => createShape(s.value, parent) })), SEP, { label: 'Text', run: () => createWith('Text', '<TextMesh text="Hello World"/>', parent) }] },
-    { label: 'Effects', disabled: off, sub: [{ label: 'Particle System', run: () => createWith('Particle System', '<ParticleSystem startLifetime="2..3" startSpeed="1.5..2.5" startSize="0.15..0.3" shapeRadius="0.3" colorOverLifetime="0: #FFFFFF; 1: #FFFFFF00"/>', parent) }, { label: 'Trail', run: () => createWith('Trail', '<TrailRenderer/>', parent) }, { label: 'Line', run: () => createWith('Line', '<LineRenderer points="0 0 0, 0 1 0, 1 1 0" width="0.05"/>', parent) }] },
-    { label: 'Light', disabled: off, sub: LIGHTS.map(([n, c, a]) => ({ label: n, run: () => createWith(n, c, parent, a) })) },
-    { label: 'Audio', disabled: off, sub: [{ label: 'Audio Source', run: () => createWith('Audio Source', '<AudioSource/>', parent) }] },
-    { label: 'Camera', disabled: off, run: () => createWith('Camera', '<Camera/>', parent) },
+    { label: 'Create Empty', key: parent ? 'Alt+Shift+N' : 'Ctrl+Shift+N', run: () => createEmpty(parent) },
+    { label: '3D Object', sub: [...SHAPES.filter((s) => s.unity).map((s) => ({ label: s.label, run: () => createShape(s.value, parent) })), SEP, ...SHAPES.filter((s) => !s.unity).map((s) => ({ label: s.label, run: () => createShape(s.value, parent) })), SEP, { label: 'Text', run: () => createWith('Text', '<TextMesh text="Hello World"/>', parent) }] },
+    { label: 'Effects', sub: [{ label: 'Particle System', run: () => createWith('Particle System', '<ParticleSystem startLifetime="2..3" startSpeed="1.5..2.5" startSize="0.15..0.3" shapeRadius="0.3" colorOverLifetime="0: #FFFFFF; 1: #FFFFFF00"/>', parent) }, { label: 'Trail', run: () => createWith('Trail', '<TrailRenderer/>', parent) }, { label: 'Line', run: () => createWith('Line', '<LineRenderer points="0 0 0, 0 1 0, 1 1 0" width="0.05"/>', parent) }] },
+    { label: 'Light', sub: LIGHTS.map(([n, c, a]) => ({ label: n, run: () => createWith(n, c, parent, a) })) },
+    { label: 'Audio', sub: [{ label: 'Audio Source', run: () => createWith('Audio Source', '<AudioSource/>', parent) }] },
+    { label: 'Camera', run: () => createWith('Camera', '<Camera/>', parent) },
   ];
 }
 

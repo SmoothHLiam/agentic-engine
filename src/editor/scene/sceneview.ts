@@ -104,6 +104,7 @@ export class SceneView {
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.dirty = true; });
     this.bind();
     for (const e of ['scene', 'selection', 'tool', 'prefs', 'view', 'assets', 'project', 'play'] as const) ed.on(e, () => { this.dirty = true; if (e === 'project') this.restoreView(); if (e === 'selection') this.editing = null; });
+    ed.on('opened', () => this.restoreView());
     ed.on('frame', (ids) => this.frame(ids));
     const s = store.get<any>('scene-view', null);
     if (s) Object.assign(this, { grid: s.grid ?? true, gizmos: s.gizmos ?? true });
@@ -357,7 +358,7 @@ export class SceneView {
     const e = this.editing, b = ed.backend, n = e ? b?.byId.get(e.node) : ed.active, c = e ? n?.comps.find((x) => x.id === e.comp) : n?.comps.find((x) => x.type === 'Light'), o = n && b?.object3D(n.id);
     return c && o && this.canEdit() && this.gizmos ? dotsFor(c, o) : [];
   }
-  private canEdit(): boolean { return ed.play === 'stopped' && !ed.backend?.blocked; }
+  private canEdit(): boolean { return ed.play === 'stopped' && !ed.backend?.blocked && !ed.backend?.busy; }
 
   // ---------------------------------------------------------------- orientation gizmo
 
@@ -406,7 +407,7 @@ export class SceneView {
   /** A click selects the whole prefab first, then the part inside it. */
   private resolvePick(id: string): string {
     const b = ed.backend!, n = b.byId.get(id)!;
-    if (!n.prefab || n.prefab.isRoot || b.kind === 'live') return id;
+    if (!n.prefab || n.prefab.isRoot) return id;
     const root = n.prefab.root, inside = ed.ids.some((s) => { for (let x: GNode | null = b.byId.get(s) ?? null; x; x = x.parent) if (x.id === root) return true; return false; });
     return inside ? id : root;
   }

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Forest Cabin</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #000; }
+    #hud { position: absolute; top: 16px; left: 16px; color: #fff; font: 14px system-ui; }
+  </style>
+  <script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+<div id="hud">Forest Cabin</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 20, 80);
+
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(8, 6, 12);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1, 0);
+
+// Lights
+const sun = new THREE.DirectionalLight(0xfff2cc, 2.5);
+sun.position.set(10, 15, 8);
+sun.castShadow = true;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0x88aacc, 0.8));
+
+// Ground
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60),
+  new THREE.MeshStandardMaterial({ color: 0x4a7c3a, roughness: 0.95 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const mat = (color, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness });
+
+// Cabin
+function createCabin() {
+  const cabin = new THREE.Group();
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(4, 2.5, 3), mat(0x8b5a2b));
+  walls.position.y = 1.25;
+  walls.castShadow = walls.receiveShadow = true;
+  cabin.add(walls);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.8, 4), mat(0x5a2d1a));
+  roof.position.y = 3.4;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  cabin.add(roof);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.6, 0.1), mat(0x3b2010));
+  door.position.set(0, 0.8, 1.52);
+  cabin.add(door);
+  return cabin;
+}
+const cabin = createCabin();
+scene.add(cabin);
+
+// Trees
+function addTree(x, z, s = 1) {
+  const tree = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 1.5, 8), mat(0x6b4423));
+  trunk.position.y = 0.75;
+  const leaves = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3, 8), mat(0x2d5a27));
+  leaves.position.y = 2.8;
+  trunk.castShadow = leaves.castShadow = true;
+  tree.add(trunk, leaves);
+  tree.position.set(x, 0, z);
+  tree.scale.setScalar(s);
+  scene.add(tree);
+  return tree;
+}
+addTree(-6, -3);
+addTree(6, -5, 1.4);
+addTree(-4, 6, 0.8);
+for (let i = 0; i < 12; i++) addTree(Math.cos(i * 0.52) * 18, Math.sin(i * 0.52) * 18, 1 + (i % 3) * 0.2);
+
+const ROCKS = [[3, 4, 0.5], [-3, 3, 0.35], [5, 1, 0.7]];
+for (const [x, z, r] of ROCKS) {
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r), new THREE.MeshStandardMaterial({ color: 0x888888, flatShading: true }));
+  rock.position.set(x, r * 0.5, z);
+  scene.add(rock);
+}
+
+const lantern = new THREE.PointLight(0xffaa33, 8, 6);
+lantern.position.set(1.2, 1.8, 1.9);
+scene.add(lantern);
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  lantern.intensity = 8 + Math.sin(t * 9) * 1.5;
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

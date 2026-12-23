@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramen Night</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://smoothhliam.github.io/agentic-engine/runtime/1/three.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+    "agentic-engine": "https://smoothhliam.github.io/agentic-engine/runtime/1/agentic-engine.js"
+  }
+}
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d16; }
+</style>
+</head>
+<body>
+<script type="text/ae-scene">
+<scene name="Rooftop">
+  <settings skybox="gradient" skyColor="#0B1230" horizonColor="#3A2F4E" groundColor="#0A0B12" stars="0.7" ambientMode="color" ambientColor="#46558C" ambientIntensity="0.9" fog="exponential" fogColor="#241E36" fogDensity="0.022" toneMapping="aces" exposure="1.15" shadowDistance="30"/>
+
+  <assets>
+    <!-- Neon -->
+    <material name="Neon Cyan" color="#0A2A30" emission="#22E4F2" emissionIntensity="2.4"/>
+    <material name="Neon Magenta" color="#300A24" emission="#FF2FA8" emissionIntensity="2.6"/>
+    <material name="Neon Orange" color="#2E1404" emission="#FF7A1A" emissionIntensity="1.9"/>
+    <material name="Neon White" color="#22262C" emission="#CFE6F2" emissionIntensity="1.3"/>
+    <material name="Paper" color="#5A1B0C" emission="#FF5A26" emissionIntensity="1.6"/>
+    <!-- City -->
+    <texture name="Lit Windows" pattern="windows" colorA="#FFC977" colorB="#0D0F18" count="10" seed="4"/>
+    <texture name="Grime" pattern="noise" colorA="#4C4F5C" colorB="#2C2E38" count="4"/>
+    <material name="Tower" color="#1A1D2B" smoothness="0.3" emissionMap="Lit Windows" emission="#FFFFFF" emissionIntensity="0.8" tiling="2 5"/>
+    <material name="Roof" map="Grime" tiling="5 5" smoothness="0.55"/>
+    <material name="Pipe" color="#8A90A3" map="Grime" tiling="1 5" metallic="0.35" smoothness="0.6"/>
+    <material name="Sign Board" color="#141722" metallic="0.4" smoothness="0.45"/>
+    <!-- Ninja -->
+    <material name="Cloth Blue" color="#3558E0" smoothness="0.2"/>
+    <material name="Cloth Dark" color="#26305F" smoothness="0.2"/>
+    <material name="Scarf" color="#4C8FD0" smoothness="0.15"/>
+    <material name="Leather" color="#4A4038" smoothness="0.45"/>
+    <material name="Skin" color="#D9A074" smoothness="0.35"/>
+
+    <audio name="Hum" synth="hum"/>
+
+    <animation name="Leg Swing" length="3.2">
+      <curve path="Hips/Leg L" property="rotation" keys="0: -72 0 -6; 1.6: -54 0 -6; 3.2: -72 0 -6"/>
+      <curve path="Hips/Leg L/Shin" property="rotation.x" keys="0: 96; 1.6: 52; 3.2: 96"/>
+      <curve path="Torso" property="rotation.z" keys="0: 7; 1.6: 4.5; 3.2: 7"/>
+      <curve path="Torso/Head" property="rotation" keys="0: 2 -26 0; 1.6: -4 -14 0; 3.2: 2 -26 0"/>
+    </animation>
+
+    <prefab name="Lantern">
+      <object name="Lantern">
+        <Sway angle="5" rate="0.32"/>
+        <object name="Cord" position="0 -0.2 0" scale="0.015 0.2 0.015"><MeshFilter mesh="cylinder" segments="6"/><MeshRenderer material="Leather"/></object>
+        <object name="Paper" position="0 -0.68 0"><MeshFilter mesh="lathe" profile="0.1 -0.28, 0.24 -0.16, 0.28 0, 0.24 0.16, 0.1 0.28" segments="20"/><MeshRenderer material="Paper" castShadows="false"/></object>
+        <object name="Cap" position="0 -0.39 0" scale="0.24 0.03 0.24"><MeshFilter mesh="cylinder" segments="16"/><MeshRenderer material="Leather"/></object>
+        <object name="Base" position="0 -0.97 0" scale="0.24 0.03 0.24"><MeshFilter mesh="cylinder" segments="16"/><MeshRenderer material="Leather"/></object>
+        <object name="Glow" position="0 -0.68 0"><Light type="point" color="#FF7038" intensity="0.9" range="4"/></object>
+      </object>
+    </prefab>
+    <prefab name="Tower">
+      <object name="Tower"><MeshFilter mesh="cube"/><MeshRenderer material="Tower" castShadows="false"/></object>
+    </prefab>
+  </assets>
+
+  <object name="Main Camera" tag="MainCamera" position="0.5 2.5 8.6" rotation="0.5 2 0">
+    <Camera fieldOfView="38"/>
+    <AudioListener/>
+    <PostProcessing bloom="0.85" bloomThreshold="0.95" bloomRadius="0.75" vignette="0.45" contrast="0.12" saturation="0.08"/>
+    <CameraDrift/>
+  </object>
+
+  <object name="Lights">
+    <object name="Moon" rotation="-38 -52 0"><Light type="directional" color="#8FA8FF" intensity="0.7" shadows="soft"/></object>
+    <object name="Rim" position="4.2 4.6 -2.4" rotation="-32 128 0"><Light type="spot" color="#FF9A5A" intensity="6" range="12" spotAngle="70" spotSoftness="0.9"/></object>
+    <object name="Key" position="3.6 4.4 6.2" rotation="-22 20 0"><Light type="spot" color="#C9D8FF" intensity="7" range="16" spotAngle="52" spotSoftness="1" shadows="soft"/></object>
+  </object>
+
+  <object name="Ramen Sign" position="-2.7 0.05 -1.6" rotation="0 14 0">
+    <AudioSource clip="Hum" loop="true" volume="0.12" spatialBlend="1" minDistance="4"/>
+    <object name="Board" position="0 1.75 -0.12"><MeshFilter mesh="extrude" path="M-0.72 -1.75 H0.72 V1.2 L0.42 1.55 H-0.42 L-0.72 1.2 Z" depth="0.16" bevel="0.03"/><MeshRenderer material="Sign Board"/></object>
+    <object name="Frame"><MeshFilter mesh="tube" points="-0.66 0.06 0, -0.66 2.92 0, -0.4 3.22 0, 0.4 3.22 0, 0.66 2.92 0, 0.66 0.06 0" radius="0.035" smooth="false"/><MeshRenderer material="Neon Cyan" castShadows="false"/></object>
+    <object name="Bowl" position="0 3.5 0">
+      <NeonFlicker chance="0.05"/>
+      <object name="Rim"><MeshFilter mesh="tube" points="-0.62 0.42 0, 0.62 0.42 0" radius="0.038"/><MeshRenderer material="Neon Cyan" castShadows="false"/></object>
+      <object name="Body"><MeshFilter mesh="tube" points="-0.56 0.36 0, -0.5 0.12 0, -0.28 -0.12 0, 0 -0.17 0, 0.28 -0.12 0, 0.5 0.12 0, 0.56 0.36 0" radius="0.034"/><MeshRenderer material="Neon Cyan" castShadows="false"/></object>
+      <object name="Noodles" position="0 0.42 0"><MeshFilter mesh="tube" points="-0.44 0.04 0, -0.36 0.2 0, -0.2 0.09 0, -0.08 0.25 0, 0.08 0.1 0, 0.2 0.24 0, 0.34 0.1 0, 0.42 0.04 0" radius="0.028"/><MeshRenderer material="Neon White" castShadows="false"/></object>
+      <object name="Chopstick 1" position="0.24 0.52 0.03"><MeshFilter mesh="tube" points="0 0 0, 0.52 0.44 0" radius="0.024"/><MeshRenderer material="Neon Magenta" castShadows="false"/></object>
+      <object name="Chopstick 2" position="0.13 0.55 0.03"><MeshFilter mesh="tube" points="0 0 0, 0.46 0.52 0" radius="0.024"/><MeshRenderer material="Neon Magenta" castShadows="false"/></object>
+      <object name="Steam" position="-0.1 0.72 0"><ParticleSystem startLifetime="2.2..3.4" startSpeed="0.25..0.45" startSize="0.22..0.42" startRotation="0..360" startColor="#BFD8EC55..#E8D9F255" rateOverTime="11" shapeRadius="0.22" angle="10" colorOverLifetime="0: #FFFFFF00; 0.25: #FFFFFF; 1: #FFFFFF00" sizeOverLifetime="0: 0.5; 1: 1.9" rotationOverLifetime="-20..20" noise="0.09" prewarm="true"/></object>
+    </object>
+    <object name="Disc 1" position="0 2.28 0">
+      <object name="Stripes"><MeshFilter mesh="tube" points="0.5 0 0, 0.35 0.35 0, 0 0.5 0, -0.35 0.35 0, -0.5 0 0, -0.35 -0.35 0, 0 -0.5 0, 0.35 -0.35 0" radius="0.032" closed="true"/><MeshRenderer material="Neon Orange" castShadows="false"/></object>
+      <object name="Kanji" position="0 0 0.05"><TextMesh text="拉" fontSize="0.8" fontWeight="700" color="#7DFF5A" emission="1.9" font="'Hiragino Sans', 'Yu Gothic', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif"/></object>
+    </object>
+    <object name="Disc 2" position="0 1.12 0">
+      <object name="Stripes"><MeshFilter mesh="tube" points="0.5 0 0, 0.35 0.35 0, 0 0.5 0, -0.35 0.35 0, -0.5 0 0, -0.35 -0.35 0, 0 -0.5 0, 0.35 -0.35 0" radius="0.032" closed="true"/><MeshRenderer material="Neon Orange" castShadows="false"/></object>
+      <object name="Kanji" position="0 0 0.05"><TextMesh text="麺" fontSize="0.8" fontWeight="700" color="#7DFF5A" emission="1.9" font="'Hiragino Sans', 'Yu Gothic', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif"/></object>
+      <NeonFlicker chance="0.35"/>
+    </object>
+    <object name="Cyan Spill" position="0 3.1 1"><Light type="point" color="#35DCEB" intensity="1.6" range="7"/></object>
+    <object name="Orange Spill" position="0.2 1.5 1"><Light type="point" color="#FF8436" intensity="1.4" range="6"/></object>
+  </object>
+
+  <object name="Ninja" position="1.3 1.6 0.2" rotation="0 -16 0">
+    <Animation clip="Leg Swing"/>
+    <object name="Hips">
+      <object name="Pelvis" scale="0.78 0.62 0.56"><MeshFilter mesh="roundedCube" radius="0.36"/><MeshRenderer material="Cloth Blue"/></object>
+      <object name="Leg L" position="-0.2 -0.16 0.02" rotation="-72 0 -6">
+        <object name="Thigh" position="0 -0.5 0" scale="0.46 0.56 0.5"><MeshFilter mesh="capsule"/><MeshRenderer material="Cloth Blue"/></object>
+        <object name="Shin" position="0 -1.02 0" rotation="96 0 0">
+          <object name="Knee" position="0 -0.02 0.16" scale="0.34 0.36 0.2"><MeshFilter mesh="sphere"/><MeshRenderer material="Leather"/></object>
+          <object name="Guard" position="0 -0.5 0" scale="0.34 0.5 0.36"><MeshFilter mesh="capsule"/><MeshRenderer material="Leather"/></object>
+          <object name="Band" position="0 -0.2 0" scale="0.4 0.05 0.42"><MeshFilter mesh="cylinder"/><MeshRenderer material="Scarf"/></object>
+          <object name="Foot" position="0 -1.03 0.14" scale="0.28 0.22 0.62"><MeshFilter mesh="roundedCube" radius="0.4"/><MeshRenderer material="Cloth Dark"/></object>
+        </object>
+      </object>
+      <object name="Leg R" position="0.2 -0.16 0.02" rotation="-34 0 12">
+        <object name="Thigh" position="0 -0.5 0" scale="0.46 0.56 0.5"><MeshFilter mesh="capsule"/><MeshRenderer material="Cloth Blue"/></object>
+        <object name="Shin" position="0 -1.02 0" rotation="26 0 -6">
+          <object name="Knee" position="0 -0.02 0.16" scale="0.34 0.36 0.2"><MeshFilter mesh="sphere"/><MeshRenderer material="Leather"/></object>
+          <object name="Guard" position="0 -0.5 0" scale="0.34 0.5 0.36"><MeshFilter mesh="capsule"/><MeshRenderer material="Leather"/></object>
+          <object name="Band" position="0 -0.2 0" scale="0.4 0.05 0.42"><MeshFilter mesh="cylinder"/><MeshRenderer material="Scarf"/></object>
+          <object name="Foot" position="0 -1.03 0.14" scale="0.28 0.22 0.62"><MeshFilter mesh="roundedCube" radius="0.4"/><MeshRenderer material="Cloth Dark"/></object>
+        </object>
+      </object>
+    </object>
+    <object name="Torso" position="0 0.26 0" rotation="0 0 7">
+      <object name="Chest" position="0 0.58 0" scale="0.92 1.12 0.54"><MeshFilter mesh="roundedCube" radius="0.34"/><MeshRenderer material="Cloth Blue"/></object>
+      <object name="Belt" position="0 0.04 0" scale="0.82 0.09 0.6"><MeshFilter mesh="cylinder"/><MeshRenderer material="Leather"/></object>
+      <object name="Strap L" position="0 0.58 0" rotation="0 0 40" scale="0.13 1.24 0.6"><MeshFilter mesh="roundedCube" radius="0.2"/><MeshRenderer material="Leather"/></object>
+      <object name="Strap R" position="0 0.58 0" rotation="0 0 -40" scale="0.13 1.24 0.59"><MeshFilter mesh="roundedCube" radius="0.2"/><MeshRenderer material="Leather"/></object>
+      <object name="Sword" position="-0.02 0.72 -0.38" rotation="0 0 38">
+        <object name="Scabbard" position="0 -0.1 0" scale="0.09 0.72 0.09"><MeshFilter mesh="cylinder" segments="12"/><MeshRenderer material="Cloth Dark"/></object>
+        <object name="Handle" position="0 0.86 0" scale="0.075 0.22 0.075"><MeshFilter mesh="cylinder" segments="12"/><MeshRenderer material="Leather"/></object>
+        <object name="Collar" position="0 0.64 0" scale="0.2 0.02 0.2"><MeshFilter mesh="cylinder" segments="16"/><MeshRenderer material="Scarf"/></object>
+      </object>
+      <object name="Scarf" position="0 1.17 0" rotation="8 0 0" scale="0.72 0.7 0.7"><MeshFilter mesh="torus" thickness="0.6"/><MeshRenderer material="Scarf"/></object>
+      <object name="Head" position="0 1.58 0.02" rotation="2 -26 0">
+        <object name="Hood" scale="0.62 0.74 0.68"><MeshFilter mesh="sphere"/><MeshRenderer material="Cloth Blue"/></object>
+        <object name="Face" position="0 0.05 0.08" scale="0.52 0.17 0.555"><MeshFilter mesh="sphere"/><MeshRenderer material="Skin"/></object>
+        <object name="Eye L" position="-0.1 0.055 0.345" scale="0.075 0.05 0.03"><MeshFilter mesh="sphere"/><MeshRenderer material="Cloth Dark"/></object>
+        <object name="Eye R" position="0.1 0.055 0.345" scale="0.075 0.05 0.03"><MeshFilter mesh="sphere"/><MeshRenderer material="Cloth Dark"/></object>
+        <object name="Knot" position="0 0.06 -0.38" rotation="24 0 0" scale="0.14 0.1 0.36"><MeshFilter mesh="roundedCube" radius="0.3"/><MeshRenderer material="Scarf"/></object>
+      </object>
+      <object name="Arm Up" position="-0.44 0.98 0" rotation="0 0 -152">
+        <object name="Sleeve" position="0 -0.36 0" scale="0.38 0.46 0.4"><MeshFilter mesh="capsule"/><MeshRenderer material="Cloth Blue"/></object>
+        <object name="Forearm" position="0 -0.78 0" rotation="0 0 26">
+          <object name="Guard" position="0 -0.34 0" scale="0.25 0.38 0.26"><MeshFilter mesh="capsule"/><MeshRenderer material="Leather"/></object>
+          <object name="Hand" position="0 -0.76 0" scale="0.22 0.26 0.24"><MeshFilter mesh="sphere"/><MeshRenderer material="Skin"/></object>
+        </object>
+      </object>
+      <object name="Arm Down" position="0.48 0.98 0" rotation="-6 0 12">
+        <object name="Sleeve" position="0 -0.36 0" scale="0.38 0.46 0.4"><MeshFilter mesh="capsule"/><MeshRenderer material="Cloth Blue"/></object>
+        <object name="Forearm" position="0 -0.78 0" rotation="-20 0 -8">
+          <object name="Guard" position="0 -0.34 0" scale="0.25 0.38 0.26"><MeshFilter mesh="capsule"/><MeshRenderer material="Leather"/></object>
+          <object name="Band" position="0 -0.62 0" scale="0.27 0.04 0.28"><MeshFilter mesh="cylinder"/><MeshRenderer material="Scarf"/></object>
+          <object name="Hand" position="0 -0.8 0" scale="0.2 0.28 0.18"><MeshFilter mesh="sphere"/><MeshRenderer material="Skin"/></object>
+        </object>
+      </object>
+    </object>
+  </object>
+
+  <object name="Scaffold">
+    <object name="Pole 1" position="-0.24 3 0" scale="0.26 4.5 0.26"><MeshFilter mesh="cylinder"/><MeshRenderer material="Pipe"/></object>
+    <object name="Pole 2" position="-1.1 3 -0.35" scale="0.24 4.5 0.24"><MeshFilter mesh="cylinder"/><MeshRenderer material="Pipe"/></object>
+    <object name="Rail" position="0.6 1.1 0.1" rotation="0 0 88" scale="0.34 3.4 0.34"><MeshFilter mesh="cylinder"/><MeshRenderer material="Pipe"/></object>
+    <object name="Clamp" position="-0.24 1.12 0.06" scale="0.52 0.3 0.52"><MeshFilter mesh="cylinder"/><MeshRenderer material="Leather"/></object>
+    <object name="Top Rail" position="0.4 5.2 0" rotation="0 0 90" scale="0.18 3.6 0.18"><MeshFilter mesh="cylinder"/><MeshRenderer material="Pipe"/></object>
+  </object>
+
+  <object name="Rooftop" static="true">
+    <object name="Deck" position="0 -0.2 -1" scale="12 0.4 9"><MeshFilter mesh="cube"/><MeshRenderer material="Roof"/></object>
+    <object name="Parapet" position="0 0.2 -5.2" scale="12 0.9 0.4"><MeshFilter mesh="cube"/><MeshRenderer material="Roof"/></object>
+    <object name="Vent" position="3.9 0.55 -3.2" scale="1.5 1.1 1.2"><MeshFilter mesh="roundedCube" radius="0.05"/><MeshRenderer material="Sign Board"/></object>
+  </object>
+
+  <object name="Lanterns">
+    <object prefab="Lantern" name="Lantern" position="1.9 5.1 0"/>
+    <object prefab="Lantern" name="Lantern (1)" position="2.9 5.1 0"/>
+    <object prefab="Lantern" name="Lantern (2)" position="3.9 5.1 0"/>
+  </object>
+
+  <object name="City" static="true">
+    <object prefab="Tower" name="Tower" position="-9 -2 -20" scale="5 16 5"/>
+    <object prefab="Tower" name="Tower (1)" position="-3.4 -4 -25" scale="4.4 18 5"/>
+    <object prefab="Tower" name="Tower (2)" position="2.6 -5 -22" scale="5 14 5"/>
+    <object prefab="Tower" name="Tower (3)" position="8.6 -2 -24" scale="4.6 19 5"/>
+    <object prefab="Tower" name="Tower (4)" position="14 -4 -19" scale="5 13 5"/>
+    <object prefab="Tower" name="Tower (5)" position="-15 -4 -23" scale="5.4 15 5"/>
+    <object prefab="Tower" name="Tower (6)" position="5.6 -6 -31" scale="4 26 5"/>
+    <object prefab="Tower" name="Tower (7)" position="-6.6 -6 -32" scale="4 24 5"/>
+  </object>
+</scene>
+</script>
+
+<script type="module">
+import { Behaviour, register, Time, Input, Mathf, Random } from 'agentic-engine';
+
+/** Moves the camera a little with the mouse, so the scene has depth. */
+register(class CameraDrift extends Behaviour {
+  // How far it can move, in metres.
+  amount = 0.5;
+  // [Range(0, 10)]
+  smooth = 2.5;
+
+  start() {
+    this.home = this.transform.position.clone();
+    this.aim = this.transform.rotation.toArray();
+  }
+
+  update() {
+    const x = Mathf.clamp(Input.mousePosition.x / innerWidth * 2 - 1, -1, 1) || 0;
+    const y = Mathf.clamp(Input.mousePosition.y / innerHeight * 2 - 1, -1, 1) || 0;
+    const breathe = Math.sin(Time.time * 0.35) * 0.12;
+    const k = 1 - Math.exp(-this.smooth * Time.deltaTime);
+    const p = this.transform.position;
+    p.x += (this.home.x + x * this.amount + breathe - p.x) * k;
+    p.y += (this.home.y + y * this.amount * 0.5 - p.y) * k;
+    this.transform.rotation.y = this.aim[1] + (p.x - this.home.x) * 3.2;
+    this.transform.rotation.x = this.aim[0] - (p.y - this.home.y) * 2.4;
+  }
+});
+
+/** Hangs and swings like something on a cord. */
+register(class Sway extends Behaviour {
+  // [Range(0, 45)] Degrees to each side.
+  angle = 5;
+  // Swings per second.
+  rate = 0.3;
+
+  start() { this.phase = Random.range(0, 6.28); }
+
+  update() {
+    const t = Time.time * this.rate * Math.PI * 2 + this.phase;
+    this.transform.rotation.z = Math.sin(t) * this.angle;
+    this.transform.rotation.x = Math.cos(t * 0.7) * this.angle * 0.4;
+  }
+});
+
+/** A tube with a bad starter: everything under this object blinks now and then. */
+register(class NeonFlicker extends Behaviour {
+  // [Range(0, 1)] Chance of a flicker each second.
+  chance = 0.2;
+
+  *run() {
+    const tubes = this.gameObject.getComponentsInChildren('MeshRenderer');
+    const text = this.gameObject.getComponentsInChildren('TextMesh');
+    const show = (on) => { for (const t of [...tubes, ...text]) t.enabled = on; };
+    while (true) {
+      yield 1;
+      if (!Random.chance(this.chance)) continue;
+      for (let i = Random.int(2, 5); i > 0; i--) {
+        show(false);
+        yield Random.range(0.03, 0.09);
+        show(true);
+        yield Random.range(0.04, 0.16);
+      }
+    }
+  }
+
+  start() { this.startCoroutine(this.run()); }
+});
+</script>
+</body>
+</html>

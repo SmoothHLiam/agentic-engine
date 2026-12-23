@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ed } from '../../core/editor.ts';
+import type { LiveBackend } from '../../core/live.ts';
 import { SceneView, setView, view, type Shading } from '../../scene/sceneview.ts';
 import { Icon } from '../icons.tsx';
 import { openMenu, openPopup, SEP } from '../overlay.tsx';
@@ -46,7 +47,7 @@ export function SceneWindow() {
     },
   });
   const v = view, flip = (k: 'is2D' | 'lighting' | 'fx' | 'grid' | 'gizmos') => { if (!v) return; if (k === 'is2D') v.set2D(!v.is2D); else { (v as any)[k] = !(v as any)[k]; v.saveOptions(); } bump((n) => n + 1); };
-  const stage = ed.native?.stage, pv = v?.preview;
+  const stage = ed.native?.stage, pv = v?.preview, live = ed.backend?.kind === 'live' ? (ed.backend as LiveBackend) : null;
   return <>
     <div class="tbar">
       <button title="Draw mode" onClick={(e) => openMenu([{ head: 'Shading Mode' }, ...SHADE.map(([k, l]) => ({ label: l, checked: v?.shading === k, run: () => { v!.shading = k; v!.dirty = true; bump((n) => n + 1); } }))], e.currentTarget)} style={{ minWidth: 104 }}><span class="grow" style={{ textAlign: 'left' }}>{SHADE.find((s) => s[0] === (v?.shading ?? 'shaded'))![1]}</span><Icon name="down" size={10} /></button>
@@ -67,6 +68,7 @@ export function SceneWindow() {
       {pv && <div class="campv" style={{ left: pv.x - 1, top: pv.y - 1, width: pv.w + 2, height: pv.h + 2 }}><div class="clip">{pv.node.name}</div></div>}
       {v?.readout && <div class="readout" style={{ left: v.readout.x + 16, top: v.readout.y + 16 }}>{v.readout.text}</div>}
       {!ed.backend && !fail && <div class="note">{ed.project.files.size ? <><div>There's no 3D scene in <b>{ed.project.main}</b>.</div><div class="dim" style={{ maxWidth: 380 }}>The editor opens pages made with three.js, and pages with engine scene markup. This one still opens in the Game and HTML windows.</div></> : 'Open a project to start.'}</div>}
+      {live && !live.ready && !fail && <div class="note">{live.waiting ? <><div>This page hasn't drawn a 3D scene yet.</div><div class="dim" style={{ maxWidth: 380 }}>If it has a start button, click it in the Game window. If something went wrong, the Console says what.</div></> : <div class="dim">Reading the page...</div>}</div>}
       {fail && <div class="note">{fail}</div>}
       <SceneMenu />
     </div>

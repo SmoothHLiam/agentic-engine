@@ -22,6 +22,8 @@ export interface GComp {
   /** Overrides a prefab. */
   isOverride(prop: string): boolean;
   error?(prop: string): string | undefined;
+  /** A short fact shown above the fields. */
+  note?: string;
 }
 
 export interface GNode {
@@ -56,6 +58,8 @@ export interface Backend {
   sceneName: string;
   /** Why the scene can't be edited right now, or null. */
   blocked: string | null;
+  /** Why an edit has to wait a moment, or null. */
+  readonly busy?: string | null;
   object3D(id: string): THREE.Object3D | null;
   /** Node that owns a three.js object under the mouse. */
   nodeOf(o: THREE.Object3D): string | null;

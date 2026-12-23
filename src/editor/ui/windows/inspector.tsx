@@ -9,7 +9,8 @@ import { Icon } from '../icons.tsx';
 import { ask, openMenu, openPopup, SEP, type MenuItem } from '../overlay.tsx';
 import { useEd } from '../hooks.ts';
 import { AssetField, Check, Fold, PropField, Row, Select, Text, Thumb, Vec, closed, kindLabel, mergeKey } from '../fields.tsx';
-import { addComponent, copyForClaude, edit, newScript } from '../../core/commands.ts';
+import { addComponent, copyForClaude, edit, newScript, tweak } from '../../core/commands.ts';
+import type { LiveBackend } from '../../core/live.ts';
 import { SCRIPTS } from '../../core/templates.ts';
 import { view } from '../../scene/sceneview.ts';
 import { PREVIEW_SHAPES, prefabObject, renderMaterial, renderObject } from '../../scene/previews.ts';
@@ -38,7 +39,7 @@ export function Inspector() {
 
 function NodeInspector({ nodes }: { nodes: GNode[] }) {
   const n = nodes[nodes.length - 1], b = ed.backend!, native = ed.native, live = b.kind === 'live', playing = runtime.active, ids = nodes.map((x) => x.id), multi = nodes.length > 1;
-  const set = (attrs: Record<string, string | null>, label: string) => { if (playing) { runtime.setNode(ids, attrs); return; } edit(() => b.setNode(ids, attrs, label)); };
+  const set = (attrs: Record<string, string | null>, label: string) => { if (playing) { runtime.setNode(ids, attrs); return; } tweak(() => b.setNode(ids, attrs, label)); };
   const same = (f: (x: GNode) => any) => nodes.every((x) => f(x) === f(n));
   const tags = [...new Set([...DEFAULT_TAGS, ...[...b.byId.values()].map((x) => x.tag)])], layers = [...new Set([...DEFAULT_LAYERS, ...[...b.byId.values()].map((x) => x.layer)])];
   const pick = (list: string[], cur: string, what: string, go: (v: string) => void) => (ev: MouseEvent) => openMenu([...list.map((t) => ({ label: t, checked: same((x) => (what === 'Tag' ? x.tag : x.layer)) && t === cur, run: () => go(t) })), SEP, { label: `Add ${what}...`, run: async () => { const t = await ask(`New ${what}`, '', 'Name', 'Add'); if (t) go(t); } }], ev.currentTarget as Element);
@@ -54,12 +55,12 @@ function NodeInspector({ nodes }: { nodes: GNode[] }) {
       {pf && pf.isRoot && !multi && !playing && native && <div class="l2">{pf.missing ? <span style={{ color: 'var(--error-text)' }}>Missing prefab "{pf.name}"</span> : <><span style={{ width: 38 }}>Prefab</span><button class="btn grow" onClick={() => native.open({ stage: pf.name })}>Open</button><button class="btn grow" onClick={() => { ed.setSelection({ kind: 'asset', list: [{ kind: 'prefab', name: pf.name }] }); dock.show('project'); }}>Select</button><button class="btn grow" disabled={!native.hasOverrides(n.id)} onClick={(e) => openMenu([{ label: 'Apply All', run: () => edit(() => native.applyAll(n.id)) }, { label: 'Revert All', run: () => edit(() => native.revertAll(n.id)) }], e.currentTarget)}>Overrides<Icon name="down" size={10} /></button></>}</div>}
       {live && pf && !multi && <div class="l2 dim" style={{ gap: 6 }}><span class="clip grow" title={`Made by ${pf.name}, which runs more than once.`}>One of {(b as any).instancesOf(pf.name).length} made by {pf.name}</span><button class="btn" onClick={() => ed.select((b as any).instancesOf(pf.name))}>Select All</button></div>}
     </div></div>
-    {playing && <div class="help"><Icon name="info" /><span>Changes made while playing are lost when you stop.</span></div>}
+    {(playing || (live && ed.play !== 'stopped')) && <div class="help"><Icon name="info" /><span>Changes made while playing are lost when you stop.</span></div>}
     {b.blocked && !playing && <div class="help"><Icon name="error" /><span>{b.blocked}</span></div>}
     <TransformBlock nodes={nodes} />
     {comps.map(({ c, peers }) => <CompBlock key={c.id + c.type} c={c} peers={peers} node={n} multi={multi} />)}
     {multi && n.comps.length !== comps.length && <div class="help"><Icon name="info" /><span>Components that are only on some of the selected objects aren't shown.</span></div>}
-    {live && (b as any).extra?.(n)}
+    {live && !multi && <LiveNotes n={n} b={b as LiveBackend} />}
     {native && !playing && mats.length === 1 && <MaterialBlock name={mats[0]} />}
     {!live && !playing && <button class="btn addc" style={{ display: 'flex' }} onClick={(e) => openAdd(e.currentTarget)}>Add Component</button>}
   </div>;
@@ -70,13 +71,27 @@ function NameField({ n, multi, set }: { n: GNode; multi: boolean; set(v: string)
   return <input class="in b" aria-label="Name" value={t ?? (multi && !ed.nodes.every((x) => x.name === n.name) ? '—' : n.name)} onFocus={(e) => { setT(n.name); e.currentTarget.select(); }} onInput={(e) => setT(e.currentTarget.value)} onBlur={(e) => { if (t !== null) go(e.currentTarget.value); }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setT(null); e.currentTarget.value = n.name; e.currentTarget.blur(); } }} />;
 }
 
+/** What the page's own code does with this object, and what is saved outside it. */
+function LiveNotes({ n, b }: { n: GNode; b: LiveBackend }) {
+  const notes = b.notes(n.id), saved = b.savedList(n.id);
+  return <>{notes.map((x) => <div key={x.text} class="help"><Icon name="info" /><span>{x.text} {x.at && <button class="lk" onClick={() => { dock.show('code'); ed.emit('reveal', { ...x.at!, focus: true }); }}>Show the line</button>}</span></div>)}
+    {saved.length > 0 && <div class="help"><Icon name="info" /><span>{saved.join(', ')}: kept in the saved-edits block at the top of the page, because no single line of its code decides {saved.length > 1 ? 'them' : 'it'}.</span></div>}</>;
+}
+
+/** Background, fog and exposure of a three.js page. */
+export function LiveSettings() {
+  const b = ed.backend as LiveBackend, c = b.settings();
+  if (!c?.props.length) return <div class="dim">This page sets no background or fog.</div>;
+  return <>{[...new Set(c.props.map((p) => p.section!))].map((s) => <Fold key={s} id={`live/${s}`} title={s}>{c.props.filter((p) => p.section === s).map((p) => <PropField key={p.name} def={p} value={c.get(p.name)} ov={c.isOverride(p.name)} indent set={(v, merge) => tweak(() => b.setProp([{ node: 'scene', comp: c.id }], p.name, v, { merge, label: `Set ${p.label ?? nicify(p.name)}` }))} />)}</Fold>)}</>;
+}
+
 let linkScale = false;
 function TransformBlock({ nodes }: { nodes: GNode[] }) {
   const b = ed.backend!, n = nodes[nodes.length - 1], all = nodes.map((x) => (runtime.active ? runtime.transformOf(x.id) : b.transformOf(x.id))), t = all[all.length - 1], [, bump] = useState(0), open = !folded.has('Transform');
   const put = (k: 'position' | 'rotation' | 'scale', v: number[], merge?: string) => {
     if (runtime.active) { runtime.setTransform(nodes.map((x) => x.id), k, v); return; }
     // With several objects selected, only the axis that was typed changes on each.
-    edit(() => b.setTransforms(nodes.map((x, i) => ({ id: x.id, [k]: nodes.length > 1 ? all[i][k].map((o, a) => (v[a] !== t[k][a] ? v[a] : o)) : v })), { merge, label: `Set ${nicify(k)}` }));
+    tweak(() => b.setTransforms(nodes.map((x, i) => ({ id: x.id, [k]: nodes.length > 1 ? all[i][k].map((o, a) => (v[a] !== t[k][a] ? v[a] : o)) : v })), { merge, label: `Set ${nicify(k)}` }));
   };
   const mixed = (k: 'position' | 'rotation' | 'scale') => [0, 1, 2].map((i) => all.some((x) => Math.abs(x[k][i] - t[k][i]) > 1e-5));
   const reset = (k: 'position' | 'rotation' | 'scale') => () => put(k, k === 'scale' ? [1, 1, 1] : [0, 0, 0]);
@@ -99,7 +114,7 @@ function Title({ id, icon, label, menu, onFold, check, extra, drag, children }: 
 
 function CompBlock({ c, peers, node, multi }: { c: GComp; peers: { node: string; comp: GComp }[]; node: GNode; multi: boolean }) {
   const [, bump] = useState(0), b = ed.backend!, native = ed.native, playing = runtime.active, targets: PropTarget[] = peers.map((p) => ({ node: p.node, comp: p.comp.id })), fold = c.type;
-  const put = (p: PropDef) => (v: any, merge?: string) => { if (playing) { runtime.setProp(targets, p.name, formatValue(p, v)); return; } edit(() => b.setProp(targets, p.name, v, { merge, label: `Set ${p.label ?? nicify(p.name)}` })); };
+  const put = (p: PropDef) => (v: any, merge?: string) => { if (playing) { runtime.setProp(targets, p.name, formatValue(p, v)); return; } tweak(() => b.setProp(targets, p.name, v, { merge, label: `Set ${p.label ?? nicify(p.name)}` })); };
   const flip = (v: boolean) => { if (playing) runtime.setProp(targets, 'enabled', String(v)); else edit(() => b.setProp(targets, 'enabled', v, { label: v ? 'Enable Component' : 'Disable Component' })); };
   const list = node.comps, i = list.indexOf(c), script = native?.scripts.get(c.type);
   const goCode = () => { const s = script ? { path: script.path, from: script.from, to: script.to } : null; if (s) { dock.show('code'); ed.emit('reveal', { ...s, focus: true }); } };
@@ -127,10 +142,10 @@ function CompBlock({ c, peers, node, multi }: { c: GComp; peers: { node: string;
       {c.missing && !playing && <div class="help" style={{ margin: '2px 0 6px' }}><Icon name="warn" /><span>There's no script called {c.type} in the page. Add <b>register(class {c.type} extends Behaviour {'{ ... }'})</b> or remove this component.</span></div>}
       {c.isScript && !c.missing && <Row label="Script"><button class="obj" onClick={goCode} title="Open the code"><Icon name="script" size={14} /><span class="nm clip" style={{ textAlign: 'left' }}>{c.type}</span></button></Row>}
       {canEdit && <Row label="Edit Collider"><button class={`btn ${on ? 'on' : ''}`} aria-pressed={on} style={{ width: 32, padding: 0 }} aria-label="Edit Collider" title="Drag the green dots in the Scene view" onClick={() => { view!.editing = on ? null : { node: node.id, comp: c.id }; view!.dirty = true; bump((x) => x + 1); }}><Icon name="boxcollider" /></button></Row>}
-      {c.type === 'Rigidbody' || !sections.some((s) => s.name) ? null : null}
+      {c.note && <div class="dim" style={{ padding: '1px 0 3px' }}>{c.note}</div>}
       {sections.map((s) => (s.name ? <Fold key={s.name} id={`${c.type}/${s.name}`} title={s.name}>{s.props.map(field)}</Fold> : s.props.map((p) => <>{(p as any).header && <div class="hdr">{(p as any).header}</div>}{(p as any).space && <div style={{ height: 8 }} />}{field(p)}</>)))}
       {c.type === 'Rigidbody' && <Fold id="Rigidbody/Info" title="Info"><Row label="Speed" indent><span class="dim">{playing ? `${(runtime.info(node.id)?.speed ?? 0).toFixed(2)} m/s` : 'Shown while playing'}</span></Row></Fold>}
-      {!shown.length && !c.missing && <div class="dim" style={{ padding: '2px 0' }}>{c.isScript ? 'No fields to set.' : 'Nothing to set.'}</div>}
+      {!shown.length && !c.missing && !c.note && <div class="dim" style={{ padding: '2px 0' }}>{c.isScript ? 'No fields to set.' : 'Nothing to set.'}</div>}
     </div>}</div>;
 }
 
@@ -245,7 +260,8 @@ function SceneInspector() {
       <Row label="Page Title"><Text label="Page Title" value={title.text} onChange={(v, m) => { if (title.set) edit(() => title.set!(v, m)); }} /></Row>
       {n && <><Row label="Scene Name"><Text label="Scene Name" value={n.sceneName} onChange={(v) => edit(() => n.renameScene(n.active, v))} /></Row><Row label="Contents"><span class="dim">{b.byId.size} objects, {n.assets().length} assets, {n.scripts.size} scripts</span></Row><SettingsFields /></>}
       {!n && <Row label="Contents"><span class="dim">{b.byId.size} objects</span></Row>}
-      {!n && <p class="dim" style={{ lineHeight: '17px' }}>This page builds its scene in JavaScript. The editor changes the numbers in that code where it can, and otherwise saves your edits in a small block at the end of the page.</p>}
+      {!n && <LiveSettings />}
+      {!n && <p class="dim" style={{ lineHeight: '17px' }}>This page builds its scene in JavaScript. The editor changes the numbers in that code where it can. Edits no single line decides are saved in a small block at the top of the page.</p>}
       <div class="row" style={{ gap: 6, marginTop: 8 }}><button class="btn" onClick={() => dock.show('code')}>Open HTML</button>{ed.nodes.length > 0 && <button class="btn" onClick={copyForClaude}>Copy for Claude Code</button>}</div>
     </div></div>;
 }

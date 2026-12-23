@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ed } from '../core/editor.ts';
 import type { NativeBackend } from '../core/native.ts';
+import type { LiveBackend } from '../core/live.ts';
 import { getGeometry } from '../../runtime/geometry.ts';
 import { World } from '../../runtime/world.ts';
 import { resolveObject, prefabRoot } from '../../shared/resolve.ts';
@@ -51,15 +52,16 @@ export function renderMaterial(m: THREE.Material, to: HTMLCanvasElement, yaw = -
   renderObject(mesh, to, yaw, shape === 'plane' ? 0.9 : pitch, shape === 'sphere' ? 0.5 : undefined);
 }
 
-let stage: World | null = null, stageKey = '';
+let stage: World | null = null;
 /** Builds a prefab on its own, away from the scene. */
 export function prefabObject(n: NativeBackend, name: string): THREE.Object3D | null {
   stage ??= new World({ editor: true });
   stage.onLog = () => {};
   stage.assets.resolveUrl = ed.project.resolve;
-  const root = prefabRoot(n.world.assets.prefab(name)), key = name + ed.project.mainText.length;
+  const root = prefabRoot(n.world.assets.prefab(name));
   if (!root) return null;
-  if (key !== stageKey || true) { stageKey = key; let i = 0; stage.clear(); stage.setAssets(n.assets().map((a) => a.el)); stage.sync([resolveObject(root, stage.assets.prefab, () => 'p' + i++)]); }
+  let i = 0;
+  stage.clear(); stage.setAssets(n.assets().map((a) => a.el)); stage.sync([resolveObject(root, stage.assets.prefab, () => 'p' + i++)]);
   const o = stage.rootObjects[0]?.object3D;
   if (o) { o.position.set(0, 0, 0); o.traverse((x: any) => { if (x.isMesh) x.frustumCulled = false; }); }
   return o ?? null;
@@ -99,7 +101,9 @@ ed.on('assets', () => { texVersion++; });
  * it is ready, or '' when there is nothing to show but an icon.
  */
 export function thumbnail(kind: string, name: string, done: () => void): string | null {
-  const n = ed.native;
+  const n = ed.native, live = ed.backend?.kind === 'live' ? (ed.backend as LiveBackend) : null;
+  if (kind === 'liveMaterial') { const m: any = live?.material(name); return m ? request(`lm:${name}:${[m.uuid, m.color?.getHex(), m.roughness, m.metalness, m.emissive?.getHex(), m.opacity, m.map?.uuid]}`, (c) => { renderMaterial(m, c); return true; }, done) : ''; }
+  if (kind === 'liveObject') { const o = live?.object3D(name); return o ? request(`lo:${name}:${o.uuid}`, (c) => { const x = o.clone(); x.position.set(0, 0, 0); x.traverse((y: any) => { if (y.isLight) y.visible = false; y.frustumCulled = false; }); renderObject(x, c); return true; }, done) : ''; }
   if (kind === 'shape') return request('shape:' + name, (c) => { const p: any = {}; for (const d of componentDef('MeshFilter')!.props) p[d.name] = d.default; renderObject(new THREE.Mesh(getGeometry({ ...p, mesh: name }), new THREE.MeshStandardMaterial({ color: 0xb9c0c6, roughness: 0.6, side: THREE.DoubleSide })), c); return true; }, done);
   if (!n) return '';
   if (kind === 'material') {

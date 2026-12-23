@@ -4,12 +4,16 @@ import './editor.css';
 import { App } from './ui/app.tsx';
 import { dock } from './ui/dock.tsx';
 import { ed } from './core/editor.ts';
+import { LiveBackend } from './core/live.ts';
+import { runtime } from './core/session.ts';
 import { toast } from './ui/overlay.tsx';
 import { SAMPLES, autosave, loadSampleList, openLink, openLocal, openSample, openUrl, restoreSession } from './core/io.ts';
 import { openHtml } from './core/io.ts';
 import { TEMPLATES } from './core/templates.ts';
 
 ed.notify = toast;
+ed.makeLive = (e) => new LiveBackend(e);
+runtime.onMessage = (m) => { if (ed.backend instanceof LiveBackend) ed.backend.receive(m); };
 dock.load();
 
 let timer = 0;

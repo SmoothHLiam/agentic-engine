@@ -124,7 +124,7 @@ const GAP = 3;
 
 export function Dock() {
   const [, bump] = useReducer((n: number) => n + 1, 0), ref = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, h: 0 });
-  useEd('play');
+  useEd('play', 'project');
   dock.bump = () => bump(0);
   useLayoutEffect(() => { const o = new ResizeObserver(() => { const r = ref.current!; setSize({ w: r.clientWidth, h: r.clientHeight }); }); o.observe(ref.current!); setSize({ w: ref.current!.clientWidth, h: ref.current!.clientHeight }); return () => o.disconnect(); }, []);
 
@@ -146,11 +146,16 @@ export function Dock() {
 
   // Every open window stays mounted in one flat list. Moving a window never re-parents it,
   // because re-parenting an iframe or a canvas would reset it.
-  const open = dock.groups().flatMap((g) => g.tabs).sort();
-  const rects = new Map<string, Rect>();
+  const open = dock.groups().flatMap((g) => g.tabs);
+  // A three.js page runs in the Game window even while that window is out of sight.
+  if (ed.backend?.kind === 'live' && !open.includes('game')) open.push('game');
+  open.sort();
+  const rects = new Map<string, Rect>(), behind = groups.find(({ g }) => g.tabs.includes('game'))?.r ?? { x: 0, y: 0, w: 960, h: 560 };
   for (const { g, r } of groups) rects.set(g.on, { x: r.x, y: r.y + strip, w: r.w, h: r.h - strip });
+  // Hidden, but laid out, so the page in it still has a size.
+  const aside = (id: string) => (id === 'game' ? { left: behind.x, top: behind.y + strip, width: behind.w, height: Math.max(0, behind.h - strip), visibility: 'hidden', zIndex: -1 } : { display: 'none' });
   return <div ref={ref} class={`dock ${ed.play !== 'stopped' ? 'playing' : ''}`}>
-    {open.map((id) => { const r = rects.get(id), W = WINDOWS[id].comp; return <div key={id} data-win={id} class={`win win-${id} ${dock.focus === id ? 'focuswin' : ''}`} style={r ? { left: r.x, top: r.y, width: r.w, height: Math.max(0, r.h) } : { display: 'none' }} onPointerDownCapture={() => { if (dock.focus !== id) { dock.focus = id; bump(0); } }}><W /></div>; })}
+    {open.map((id) => { const r = rects.get(id), W = WINDOWS[id].comp; return <div key={id} data-win={id} class={`win win-${id} ${dock.focus === id ? 'focuswin' : ''}`} style={r ? { left: r.x, top: r.y, width: r.w, height: Math.max(0, r.h) } : aside(id)} onPointerDownCapture={() => { if (dock.focus !== id) { dock.focus = id; bump(0); } }}><W /></div>; })}
     {groups.map(({ g, r }) => <Strip key={'s' + g.tabs.join()} g={g} r={r} h={strip} />)}
     {groups.map(({ g, r }) => <Zone key={'z' + g.tabs.join()} g={g} r={r} h={strip} />)}
     {splits.map(({ n, i, r, span }, k) => <div key={'d' + k} class={`split ${n.dir === 'row' ? 'h' : 'v'}`} style={{ left: r.x, top: r.y, width: r.w, height: r.h }} onPointerDown={(e) => dragSplit(e, n, i, span)} />)}

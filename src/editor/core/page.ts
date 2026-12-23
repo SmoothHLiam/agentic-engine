@@ -28,14 +28,15 @@ const inline = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replac
  */
 export async function buildPage(p: Project, o: PageOptions): Promise<string> {
   let text = p.mainText;
-  if (o.kind === 'live' && o.mode === 'preview' && o.live?.instrumented) text = o.live.instrumented(text);
-  const html = parseHtml(text), edits: TextEdit[] = [], dir = p.main.includes('/') ? p.main.slice(0, p.main.lastIndexOf('/') + 1) : '';
+  const watch = o.kind === 'live' && o.mode === 'preview' && o.live?.instrumented ? o.live : null, code = (f: { path: string; text: string | null }, module: boolean) => (watch ? watch.instrumentedFile(f.path, f.text ?? '', module) : f.text ?? '');
+  if (watch) text = watch.instrumented(text);
+  const html = parseHtml(text), edits: TextEdit[] = [];
   const files: Record<string, VFile> = {}, base = p.origin.kind === 'url' && /^https?:/.test(p.origin.label) ? new URL('.', p.origin.label).href : BASE;
   for (const f of p.files.values()) if (f.path !== p.main) files[rel(p.main, f.path)] = f.bytes ? { m: f.mime, b: toBase64(f.bytes) } : { m: f.mime, t: f.text ?? '' };
 
   // The project's own modules. Relative imports inside them are made absolute so the import map can find them.
   const map: Record<string, string> = {};
-  for (const f of p.files.values()) if (f.text !== null && /\.m?js$/.test(f.path)) map[new URL(rel(p.main, f.path), base).href] = dataUrl('text/javascript', absoluteImports(f.text, new URL(rel(p.main, f.path), base).href, base));
+  for (const f of p.files.values()) if (f.text !== null && /\.m?js$/.test(f.path)) map[new URL(rel(p.main, f.path), base).href] = dataUrl('text/javascript', absoluteImports(code(f, true), new URL(rel(p.main, f.path), base).href));
 
   for (const t of html.tags) {
     const a = t.attrs.find((x) => x.name === (t.tag === 'link' ? 'href' : 'src'));
@@ -44,7 +45,7 @@ export async function buildPage(p: Project, o: PageOptions): Promise<string> {
     if (!f || f.path === p.main) continue;
     if (t.tag === 'script' && map[new URL(rel(p.main, f.path), base).href] && getAttr(t, 'type') === 'module') edits.push({ from: a.valueStart, to: a.valueEnd, insert: map[new URL(rel(p.main, f.path), base).href] });
     else if (t.tag === 'link' && f.text !== null) edits.push({ from: a.valueStart, to: a.valueEnd, insert: dataUrl('text/css', cssUrls(f.text, p, f.path)) });
-    else edits.push({ from: a.valueStart, to: a.valueEnd, insert: dataUrl(f.mime, f.bytes ?? f.text ?? '') });
+    else edits.push({ from: a.valueStart, to: a.valueEnd, insert: dataUrl(f.mime, f.bytes ?? (t.tag === 'script' ? code(f, false) : f.text ?? '')) });
   }
   for (const s of html.scripts) if (isJsScript(s) && getAttr(s, 'type') === 'module' && s.textEnd > s.textStart && Object.keys(map).length) {
     for (const i of analyzeImports(text.slice(s.textStart, s.textEnd))) if (/^\.{0,2}\//.test(i.spec)) edits.push({ from: s.textStart + i.from, to: s.textStart + i.to, insert: JSON.stringify(new URL(i.spec, base).href) });
@@ -63,13 +64,11 @@ export async function buildPage(p: Project, o: PageOptions): Promise<string> {
   const bridge = (await asset('editor/bridge.js')).trim().replace(/<\/script/gi, '<\\/script').replace(/\n/g, ' ');
   const extra = !html.importMap && Object.keys(map).length ? `<script type="importmap">${inline({ imports: map })}</script>` : '';
   edits.push({ from: at, to: at, insert: `<base href="${base}"><script>window.__AE_CFG=${inline(cfg)};${bridge}</script>${extra}` });
-  void dir;
   return applyEdits(text, edits);
 }
 
-function absoluteImports(code: string, self: string, base: string): string {
+function absoluteImports(code: string, self: string): string {
   const e = analyzeImports(code).filter((i) => /^\.{0,2}\//.test(i.spec)).map((i) => ({ from: i.from, to: i.to, insert: JSON.stringify(new URL(i.spec, self).href) }));
-  void base;
   return e.length ? applyEdits(code, e) : code;
 }
 /** Points url() in a stylesheet at the project's files. */

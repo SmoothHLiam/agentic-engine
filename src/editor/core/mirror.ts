@@ -9,7 +9,7 @@ export class Mirror {
   readonly textures = new Map<string, THREE.Texture>();
   readonly info = new Map<string, any>();
   private pics = new Map<string, any>();
-  view: any = { tone: 0, exposure: 1, srgb: true, shadows: false, legacy: false, clear: [0, 0, 0, 1] };
+  view: any = { tone: 0, exposure: 1, srgb: true, managed: true, shadows: false, legacy: false, clear: [0, 0, 0, 1] };
   private env: THREE.Texture | null = null;
   private wantEnv = false;
 
@@ -26,6 +26,7 @@ export class Mirror {
     for (const n of m.nodes) { const o = this.object(n); this.objects.set(n.k, o); (o as any).__key = n.k; (o as any).__i = n.i; list.push(o); }
     const byI = new Map(m.nodes.map((n: any, i: number) => [n.i, list[i]]));
     m.nodes.forEach((n: any, i: number) => { (n.p ? (byI.get(n.p) as THREE.Object3D) ?? this.scene : this.scene).add(list[i]); });
+    for (const o of list) this.aim(o);
     m.nodes.forEach((n: any, i: number) => { if (n.skin) { const s = list[i] as THREE.SkinnedMesh; s.bind(new THREE.Skeleton(n.skin.bones.map((b: string) => byI.get(b) as THREE.Bone).filter(Boolean), n.skin.inv.map((x: number[]) => new THREE.Matrix4().fromArray(x))), new THREE.Matrix4().fromArray(n.skin.bind)); } });
     const b = m.scene.background, f = m.scene.fog, col = (c: number[]) => this.colour(new THREE.Color(), c);
     this.scene.background = b?.c ? col(b.c) : b?.t ? this.textures.get(b.t) ?? null : m.view.clear[3] > 0 ? col(m.view.clear) : null;
@@ -36,6 +37,9 @@ export class Mirror {
 
   /** three.js stores colours as working-space numbers; copy them as they are. */
   private colour(c: THREE.Color, v: number[]): THREE.Color { c.r = v[0]; c.g = v[1]; c.b = v[2]; return c; }
+  /** The colour someone would have typed to get these numbers, as 0xrrggbb. */
+  hex(v: number[]): number { const c = this.colour(new THREE.Color(), v); return this.view.managed ? c.getHex(THREE.SRGBColorSpace) : c.getHex(THREE.LinearSRGBColorSpace); }
+  raw(hex: number): number[] { return new THREE.Color().setHex(hex, this.view.managed ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace).toArray(); }
 
   private texture(v: any, old?: THREE.Texture): THREE.Texture {
     const p = v.pic ? this.pics.get(v.pic) : null;
@@ -58,11 +62,12 @@ export class Mirror {
     for (const x of v.groups) g.addGroup(x.start, x.count, x.materialIndex);
     if (v.range.count >= 0) g.setDrawRange(v.range.start, v.range.count);
     g.name = v.name || v.type;
+    (g as any).type = v.type; (g as any).parameters = v.params;
     return g;
   }
 
   material(v: any): THREE.Material {
-    const T: any = THREE, C = T[v.type] && /Material$/.test(v.type) ? T[v.type] : THREE.MeshStandardMaterial;
+    const T: any = THREE, kind = v.type.replace('Node', ''), C = T[kind] && /Material$/.test(kind) ? T[kind] : THREE.MeshStandardMaterial;
     let m: any;
     if (v.vertexShader !== undefined && /Shader/.test(v.type)) {
       const u: any = {};
@@ -70,7 +75,7 @@ export class Mirror {
       m = new (v.raw ? THREE.RawShaderMaterial : THREE.ShaderMaterial)({ uniforms: v.fog ? { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u } : u, vertexShader: v.vertexShader, fragmentShader: v.fragmentShader, defines: v.defines, glslVersion: v.glsl });
     } else m = new C();
     for (const k of ['color', 'emissive', 'specular', 'sheenColor', 'attenuationColor']) if (v[k] && m[k]) this.colour(m[k], v[k]);
-    for (const [k, x] of Object.entries<any>(v)) { if (['type', 'name', 'site', 'w', 'cw', 'ew', 'uniforms', 'defines', 'raw', 'glsl', 'vertexShader', 'fragmentShader'].includes(k)) continue; if (typeof x === 'string' && this.textures.has(x) && k in m) m[k] = this.textures.get(x); else if ((typeof x === 'number' || typeof x === 'boolean') && k in m) m[k] = x; }
+    for (const [k, x] of Object.entries<any>(v)) { if (['type', 'name', 'site', 'w', 'cw', 'uw', 'uniforms', 'defines', 'raw', 'glsl', 'vertexShader', 'fragmentShader'].includes(k)) continue; if (typeof x === 'string' && this.textures.has(x) && k in m) m[k] = this.textures.get(x); else if ((typeof x === 'number' || typeof x === 'boolean') && k in m) m[k] = x; }
     if (v.normalScale && m.normalScale) m.normalScale.fromArray(v.normalScale);
     m.name = v.name;
     return m;
@@ -85,7 +90,7 @@ export class Mirror {
     else if (/^LineSegments/.test(n.t)) o = new THREE.LineSegments(g, mat); else if (n.t === 'LineLoop') o = new THREE.LineLoop(g, mat); else if (n.t === 'Line') o = new THREE.Line(g, mat); else if (n.t === 'Points') o = new THREE.Points(g, mat); else if (n.t === 'Sprite') o = new THREE.Sprite(mat);
     else if (g && mat) o = new THREE.Mesh(g, mat); else o = new THREE.Group();
     const p = n.pose;
-    o.name = n.n; o.visible = n.v; o.rotation.order = n.order; o.position.fromArray(p); o.quaternion.set(p[3], p[4], p[5], p[6]); o.scale.fromArray(p, 7);
+    o.name = n.n; o.visible = n.v; o.position.fromArray(p); o.rotation.set(p[3], p[4], p[5], n.order); o.scale.fromArray(p, 6);
     if (!n.auto && n.m) { o.matrixAutoUpdate = false; o.matrix.fromArray(n.m); o.matrix.decompose(o.position, o.quaternion, o.scale); }
     o.castShadow = n.cs; o.receiveShadow = n.rs; o.renderOrder = n.ro; o.frustumCulled = n.fc && !n.skin;
     return o;
@@ -96,9 +101,34 @@ export class Mirror {
     const l = n.light, k = this.view.legacy ? Math.PI : 1, c = this.colour(new THREE.Color(), l.color);
     let o: any;
     if (n.t === 'DirectionalLight') o = new THREE.DirectionalLight(c, l.intensity * k); else if (n.t === 'PointLight') o = new THREE.PointLight(c, l.intensity * k, l.distance, this.view.legacy && !l.distance ? 0 : l.decay); else if (n.t === 'SpotLight') o = new THREE.SpotLight(c, l.intensity * k, l.distance, l.angle, l.penumbra, this.view.legacy && !l.distance ? 0 : l.decay); else if (n.t === 'HemisphereLight') { o = new THREE.HemisphereLight(c, 0, l.intensity * k); if (l.ground) this.colour(o.groundColor, l.ground); } else if (n.t === 'RectAreaLight') o = new THREE.RectAreaLight(c, l.intensity, l.width, l.height); else o = new THREE.AmbientLight(c, l.intensity * k);
-    if (o.target && l.target) { o.target.position.fromArray(l.target); o.target.updateMatrixWorld(); (o as any).__target = l.target; }
+    if (o.target && l.target) { o.target.position.fromArray(l.target); o.target.updateMatrixWorld(); }
     if (l.shadow && o.shadow) { const s = o.shadow; s.mapSize.set(l.shadow.w, l.shadow.h); s.bias = l.shadow.bias; s.normalBias = l.shadow.normalBias; s.radius = l.shadow.radius; Object.assign(s.camera, l.shadow.cam); s.camera.updateProjectionMatrix?.(); }
     return o;
+  }
+
+  /** The page's shape can be rebuilt from its numbers: a three.js shape that no code has bent since. */
+  canResize(v: any): boolean {
+    const C = (THREE as any)[v.type], p = v.params ?? {}, at = v.attrs.position?.a;
+    if (!C || !Object.keys(p).length || Object.values(p).includes(null) || !at) return false;
+    try { const g: THREE.BufferGeometry = new C(...Object.values(p)), q = g.attributes.position.array; let ok = q.length === at.length; for (let i = 0; ok && i < q.length; i += Math.max(1, Math.floor(q.length / 60))) ok = Math.abs(q[i] - at[i]) < 1e-3; g.dispose(); return ok; } catch { return false; }
+  }
+
+  /** Turns a light to face what it shines on. three.js itself only looks at the two positions. */
+  aim(o: any): void { if (o.target && o.isLight) { o.parent?.updateWorldMatrix(true, false); o.lookAt(o.target.position); } }
+
+  /** Writes one edited value, the same way the page does. */
+  set(o: any, path: string, v: any, own: boolean): void {
+    const [head, ...rest] = path.split('.'), slot = head === 'material' && /^\d+$/.test(rest[0]) ? Number(rest.shift()) : -1, [a, b] = rest;
+    if (path === 'position' || path === 'scale') { o[path].fromArray(v); if (o.isLight) this.aim(o); } else if (path === 'rotation') o.rotation.set(v[0], v[1], v[2]); else if (path === 'target') { o.target.position.fromArray(v); o.target.updateMatrixWorld(); this.aim(o); } else if (path === 'look') o.lookAt(v[0], v[1], v[2]); else if (path === 'removed') o.visible = !v;
+    else if (head === 'material') {
+      if (own && !o.__own) { o.__own = true; o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone(); }
+      for (const m of Array.isArray(o.material) ? (slot < 0 ? o.material : [o.material[slot]]) : [o.material]) this.put(a === 'uniforms' ? m.uniforms?.[b] ?? {} : m, a === 'uniforms' ? 'value' : a, v);
+    } else if (head === 'geometry') { const p = { ...o.geometry.parameters, [a]: v }, C = (THREE as any)[o.geometry.type]; if (C) { o.geometry = new C(...Object.values(p)); } } else if (a) { if (o[head]) this.put(o[head], a, v); } else this.put(o, path, v);
+    if (o.isCamera) o.updateProjectionMatrix();
+  }
+  private put(t: any, k: string, v: any): void {
+    const cur = t[k];
+    if (cur?.isColor) this.colour(cur, this.raw(typeof v === 'string' ? parseInt(v.slice(1), 16) : v)); else if (cur?.set && Array.isArray(v)) cur.set(...v); else { t[k] = t.isLight && k === 'intensity' && this.view.legacy ? v * Math.PI : v; if (t.isMaterial) t.needsUpdate = true; }
   }
 
   /** Sets up the renderer the way the page's own renderer is. */
