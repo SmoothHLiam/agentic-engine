@@ -88,7 +88,7 @@ export class Editor extends Emitter<Events> {
     this.logs = this.logs.filter((l) => l.source === 'editor');
     p.capture = () => ({ sel: this.selection && structuredClone(this.selection), back: (this.backend as any)?.state?.() });
     p.restore = (s) => { (this.backend as any)?.restore?.(s?.back); this.restoreSel = s ? s.sel : null; this.restoring = true; };
-    this.backend = html.scenes.length ? new NativeBackend(p) : usesThree(html, p.mainText) && this.makeLive ? this.makeLive(this) : null;
+    this.backend = html.scenes.length ? new NativeBackend(p) : usesThree(html, p.mainText, [...p.files.values()]) && this.makeLive ? this.makeLive(this) : null;
     this.wire();
     this.selection = null;
     this.hidden.clear();

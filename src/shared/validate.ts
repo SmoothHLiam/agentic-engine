@@ -43,7 +43,7 @@ export function validatePage(text: string, files: { path: string; text: string |
   const add = (severity: Diagnostic['severity'], from: number, to: number, message: string, fix?: Diagnostic['fix'], path?: string) => out.push({ severity, from, to, message, fix, path });
   const { scripts, errors } = indexScripts(files.length ? files : [{ path: main, text }], main);
   for (const e of errors) add('error', e.at, e.at + 1, `Script error: ${e.message}`, undefined, e.path === main ? undefined : e.path);
-  const kind = html.scenes.length ? 'native' : usesThree(html, text) ? 'three' : 'other';
+  const kind = html.scenes.length ? 'native' : usesThree(html, text, files) ? 'three' : 'other';
   const report: PageReport = { kind, diagnostics: out, scenes: [], scripts: [...scripts.keys()] };
   if (kind === 'other') { add('error', 0, 1, 'No 3D scene found. The page needs a <script type="text/ae-scene"> block, or three.js.'); return report; }
   if (kind === 'three') { checkThree(html, text, add); return report; }
@@ -184,8 +184,10 @@ function checkPage(html: HtmlDoc, text: string, add: Add): void {
   }
 }
 
-export function usesThree(html: HtmlDoc, text: string): boolean {
-  return html.scripts.some((s) => /three(\.module|\.min|\.core)?(\.min)?\.js|\/three@|three\.js\//.test(getAttr(s, 'src') ?? '') || /\bTHREE\.|from\s*['"][^'"]*three[^'"]*['"]|WebGLRenderer|__THREE__/.test(text.slice(s.textStart, s.textEnd)));
+const THREE_CODE = /\bTHREE\.|from\s*['"][^'"]*three[^'"]*['"]|WebGLRenderer|__THREE__/;
+/** A page that draws with three.js, in its own scripts or in the script files it loads. */
+export function usesThree(html: HtmlDoc, text: string, files: { path: string; text: string | null }[] = []): boolean {
+  return html.scripts.some((s) => /three(\.module|\.min|\.core)?(\.min)?\.js|\/three@|three\.js\//.test(getAttr(s, 'src') ?? '') || THREE_CODE.test(text.slice(s.textStart, s.textEnd))) || (html.scripts.some((s) => getAttr(s, 'src')) && files.some((f) => /\.m?js$/.test(f.path) && !!f.text && THREE_CODE.test(f.text)));
 }
 
 function checkThree(html: HtmlDoc, text: string, add: Add): void {

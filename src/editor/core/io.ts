@@ -53,7 +53,7 @@ export async function canClose(): Promise<boolean> {
 function pickMain(p: Project): string | null {
   const html = [...p.files.values()].filter((f) => f.text !== null && /\.html?$/i.test(f.path));
   if (!html.length) return null;
-  const score = (f: FileEntry) => { const d = parseHtml(f.text!); return (d.scenes.length ? 100 : usesThree(d, f.text!) ? 50 : 0) + (/(^|\/)index\.html?$/i.test(f.path) ? 10 : 0) - f.path.split('/').length; };
+  const score = (f: FileEntry) => { const d = parseHtml(f.text!); return (d.scenes.length ? 100 : usesThree(d, f.text!, [...p.files.values()]) ? 50 : 0) + (/(^|\/)index\.html?$/i.test(f.path) ? 10 : 0) - f.path.split('/').length; };
   return html.sort((a, b) => score(b) - score(a))[0].path;
 }
 
