@@ -99,6 +99,21 @@ describe('windows', { concurrency: 2 }, () => {
     assert.deepEqual(ui.log.errors, []);
   });
 
+  test('works from the keyboard', async (t) => {
+    const ui = await openEditor(t), { page } = ui, hot = () => page.evaluate(() => [document.querySelector('.menubar button.on')?.textContent, document.querySelector('.menu .mi.hot')?.childNodes[1]?.textContent]);
+    await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.keyboard.press('ArrowDown'); assert.deepEqual(await hot(), ['File', 'New Project...']);
+    for (const k of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown']) await page.keyboard.press(k);
+    assert.deepEqual(await hot(), ['GameObject', 'Create Empty'], 'the right arrow goes on to the next menu');
+    const had = await page.evaluate(() => ed.backend.roots.length); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => ed.backend.roots.length), had + 1);
+    await ui.row('Sun').click(); await page.keyboard.press('ArrowDown'); assert.deepEqual(await ui.selected(), ['Floor']); await page.keyboard.press('F2'); await ui.name('Ground'); await ui.file(/<object name="Ground"/);
+    for (const tab of ['console', 'animation', 'project', 'lighting', 'inspector']) {
+      await page.click(`[data-tab=${tab}]`); await page.waitForTimeout(120);
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('button, input, select, textarea, [role=button], [role=checkbox], [tabindex="0"]')].filter((e) => e.offsetParent && !(e.getAttribute('aria-label') || e.title || e.textContent.trim() || e.closest('label')?.textContent.trim())).map((e) => e.outerHTML.slice(0, 120))), [], `everything in ${tab} has a name`);
+    }
+    assert.deepEqual(ui.log.errors, []);
+  });
+
   test('fits a phone', async (t) => {
     const ui = await openEditor(t), { page } = ui;
     await page.setViewportSize({ width: 375, height: 740 }); await page.reload(); await page.waitForFunction(() => window.ed?.backend && ed.view); await page.waitForTimeout(700);

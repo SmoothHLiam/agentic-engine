@@ -57,7 +57,8 @@ function Menu({ items, x, y, w = 0, flip, root, back }: { items: MenuItem[]; x: 
     setSub({ i, x: m.right - 2, y: r.top - 5, flip: m.left + 2, keys });
   };
   const pick = (m: MenuItem, i: number) => { if (m.disabled) return; if (m.sub) { open(i); return; } closeMenu(); m.run?.(); };
-  useEffect(() => {
+  // In step with what is on screen, so that keys pressed quickly act on the item that is lit.
+  useLayoutEffect(() => {
     if (sub) return;
     const key = (e: KeyboardEvent) => {
       const usable = real.map((m, i) => (m.sep || m.head || m.disabled ? -1 : i)).filter((i) => i >= 0), k = usable.indexOf(hot);
