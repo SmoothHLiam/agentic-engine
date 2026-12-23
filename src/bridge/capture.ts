@@ -25,7 +25,7 @@ export function installCapture(mode: 'play' | 'preview', post: Post, clock: Cloc
   let nextId = 1;
   const idOf = (o: any): string => { let i = ids.get(o); if (!i) { i = 'x' + nextId++; ids.set(o, i); } return i; };
 
-  const { api, born, counts, perFrame, looks, controls, state, w } = createRecorder();
+  const { api, born, got, counts, perFrame, looks, controls, state, w } = createRecorder();
   if (mode === 'preview') (window as any).__ae = api;
 
   // ---- finding the scene and the camera
@@ -142,7 +142,7 @@ export function installCapture(mode: 'play' | 'preview', post: Post, clock: Cloc
     };
     const visit = (o: any, p: string | null): void => {
       const i = idOf(o), rw = w(o.rotation) ?? w(o.quaternion);
-      const n: any = { i, p, k: keyOf(o), dk: docKeyOf(o), at: startOf(o), t: o.type, n: o.name, v: o.visible, pose: base.get(o) ?? euler(o), order: o.rotation.order, auto: o.matrixAutoUpdate, m: o.matrixAutoUpdate ? undefined : o.matrix.toArray(), site: born.get(o), w: { position: w(o.position), rotation: rw, scale: w(o.scale), self: w(o) }, cs: !!o.castShadow, rs: !!o.receiveShadow, ro: o.renderOrder, fc: o.frustumCulled };
+      const n: any = { i, p, k: keyOf(o), dk: docKeyOf(o), at: startOf(o), t: o.type, n: o.name, v: o.visible, pose: base.get(o) ?? euler(o), order: o.rotation.order, auto: o.matrixAutoUpdate, m: o.matrixAutoUpdate ? undefined : o.matrix.toArray(), site: born.get(o), got: got.get(o), w: { position: w(o.position), rotation: rw, scale: w(o.scale), self: w(o) }, cs: !!o.castShadow, rs: !!o.receiveShadow, ro: o.renderOrder, fc: o.frustumCulled };
       if (looks.has(o) && rw?.['*'] && !rw.x && !rw.y && !rw.z) n.look = looks.get(o);
       const ctl = o === cam || o.isCamera ? controls.find((c) => c.object === o) : null;
       if (ctl) { n.look = ctl.target.toArray(); n.controls = { site: born.get(ctl), w: w(ctl.target) }; }

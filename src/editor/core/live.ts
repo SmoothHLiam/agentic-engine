@@ -94,7 +94,7 @@ export class LiveBackend implements Backend {
   constructor(private ed: Editor) {
     const p = ed.project;
     this.sceneName = /<title[^>]*>([^<]+)</i.exec(p.mainText)?.[1].trim() || p.name;
-    this.source = new Source((path) => p.text(path));
+    this.source = new Source((path) => p.text(path), (name) => { const word = new RegExp(`(?<![\\w$])${name}(?![\\w$])`); return [...p.files.values()].some((f) => !!f.text && word.test(f.text)); });
     this.doc = this.readDoc();
     this.off = p.on('change', (c) => this.changed(c));
     void asset('editor/overrides.js').then((t) => { this.applier = t.trim().replace(/<\/script/gi, '<\\/script'); }, () => {});
@@ -212,7 +212,7 @@ export class LiveBackend implements Backend {
       out.push({ id: `${n.id}|${type}${out.filter((c) => c.type === type).length || ''}`, type, label, icon, props, def: null, enabled: true, hasEnabled: false, isScript: false, get: (p) => (of(p) ? of(p)!.read() : extra.also?.[p]?.()), isSet: () => true, isOverride: saved, note: extra.note } as GComp);
     };
     /** A property of the object itself. */
-    const own = (k: string, d: Partial<LProp>, arg?: number, fill?: () => string[], after?: string): LProp => ({ name: k, type: 'number', default: 0, path: k, read: () => o[k], code: () => ({ wrote: self[k], born: site, prop: k, arg: mine ? arg : undefined, fill: fill?.(), after }), remember: (x) => { self[k] = x; }, ...d });
+    const own = (k: string, d: Partial<LProp>, arg?: number, fill?: () => string[], after?: string): LProp => ({ name: k, type: 'number', default: 0, path: k, read: () => o[k], code: () => ({ wrote: self[k], born: site, got: r.got, called: n.name, prop: k, arg: mine ? arg : undefined, fill: fill?.(), after }), remember: (x) => { self[k] = x; }, ...d });
     // Constructor arguments can only be told apart when three.js's own class was called directly.
     const mine = src.site(site)?.name === r.t;
 
@@ -440,7 +440,7 @@ export class LiveBackend implements Backend {
     const page = k === 'rotation' ? next.map((v) => v * RAD) : next, old = k === 'rotation' ? now.map((v) => v * RAD) : now;
     if (!this.playing) {
       const kept = this.saved(n)?.[k] !== undefined || isAdded(r.k) || !r.auto;
-      const out = kept ? null : src.vec(b, { w, born: r.site, member: '.' + k, now, next, scale: k === 'scale', value: (v) => (k === 'rotation' ? v * RAD : v), text: (v, x) => (k === 'rotation' ? radians(v, x) : fmt(v, 3)) });
+      const out = kept ? null : src.vec(b, { w, born: r.site, got: r.got, called: n.name, member: '.' + k, now, next, scale: k === 'scale', value: (v) => (k === 'rotation' ? v * RAD : v), text: (v, x) => (k === 'rotation' ? radians(v, x) : fmt(v, 3)) });
       if (out && 'ok' in out) { if (out.writes) { r.w[k] = out.writes; if (k === 'rotation') delete r.look; } } else this.save(n, k, page.map((v) => round(v)));
     }
     this.apply(n, k, page, old);
@@ -453,7 +453,7 @@ export class LiveBackend implements Backend {
     if (to.every((v, i) => Math.abs(v - from[i]) < 1e-4)) return;
     if (this.playing) { this.apply(n, r.controls ? 'look' : 'target', to, from); return; }
     const w: Writes = r.controls ? r.controls.w : r.light.tw, born: Ref | undefined = r.controls ? r.controls.site : r.site;
-    const out = this.saved(n)?.target !== undefined || isAdded(r.k) ? null : this.source.vec(b, { w, born, member: r.controls ? '.target' : '.target.position', now: from, next: to, value: (v) => v, text: (v) => fmt(v, 3), after: r.controls ? undefined : ' $.target.updateMatrixWorld();' });
+    const out = this.saved(n)?.target !== undefined || isAdded(r.k) ? null : this.source.vec(b, { w, born, got: r.controls ? undefined : r.got, called: n.name, member: r.controls ? '.target' : '.target.position', now: from, next: to, value: (v) => v, text: (v) => fmt(v, 3), after: r.controls ? undefined : ' $.target.updateMatrixWorld();' });
     if (out && 'ok' in out) { if (out.writes) { if (r.controls) r.controls.w = out.writes; else r.light.tw = out.writes; } } else if (r.controls) { this.ed.notify("The page's camera controls decide where this camera looks.", 'warn'); return; } else this.save(n, 'target', to);
     this.apply(n, r.controls ? 'look' : 'target', to, from);
   }
@@ -489,7 +489,7 @@ export class LiveBackend implements Backend {
       for (const id of ids) {
         const n = this.now.byId.get(id);
         if (!n) continue;
-        const self = (n.raw.w.self ??= {}), field = (k: string, read: () => any): LProp => ({ name: k, type: 'string', default: '', path: k, read, code: () => ({ wrote: self[k], born: n.raw.site, prop: k }), remember: (r) => { self[k] = r; } });
+        const self = (n.raw.w.self ??= {}), field = (k: string, read: () => any): LProp => ({ name: k, type: 'string', default: '', path: k, read, code: () => ({ wrote: self[k], born: n.raw.site, got: n.raw.got, called: n.name, prop: k }), remember: (r) => { self[k] = r; } });
         if (attrs.name) this.put(b, n, field('name', () => n.raw.n), attrs.name);
         if ('active' in attrs) this.put(b, n, { ...field('visible', () => n.raw.v), type: 'boolean' }, attrs.active !== 'false');
       }

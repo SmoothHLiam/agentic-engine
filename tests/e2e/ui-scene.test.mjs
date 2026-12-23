@@ -41,6 +41,9 @@ describe('editing', { concurrency: 2 }, () => {
     const x = page.locator('.win-inspector .f').filter({ hasText: 'Position' }).locator('input').first();
     await x.click(); await page.keyboard.type('1+0.5*2'); await page.keyboard.press('Enter');
     assert.match(await ui.tag('Box'), /position="2 0\.5 0"/, 'sums work, as in Unity');
+    // Going back to the same box replaces its value, letter by letter at typing speed. Enter ends the typing, so shortcuts work again.
+    for (const [keys, want] of [['-3', -3], ['.5', 0.5], ['-0.25', -0.25], ['2', 2]]) { await x.click(); await page.keyboard.type(keys, { delay: 90 }); await page.keyboard.press('Enter'); assert.equal((await ui.pos('Box'))[0], want, `typed ${keys}`); }
+    await page.keyboard.press('e'); assert.equal(await page.evaluate(() => ed.tool), 'rotate'); await page.keyboard.press('w');
     // Dragging the X label is one undo step.
     const steps = await page.evaluate(() => ed.project.undoStack.length), lab = await ui.middle(page.locator('.win-inspector .f').filter({ hasText: 'Position' }).locator('.v3 i').first());
     await ui.drag(lab, { x: lab.x + 60, y: lab.y });

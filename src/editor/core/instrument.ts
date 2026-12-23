@@ -44,6 +44,10 @@ export interface Site extends Span {
   indent: string;
   /** Function the code is in, or "" at the top level. */
   fn: string;
+  /** What this makes has no name: it is a whole statement, or all that an `add()` statement adds. */
+  unnamed?: 'statement' | 'added';
+  /** The name the editor gave it. */
+  given?: string;
   /** `a.x = b.x = 1`: changing one value would change both. */
   chained?: boolean;
 }
@@ -149,6 +153,11 @@ export function instrumentCode(src: string, off: number, path: string, module: b
   const make = (kind: Site['kind'], n: any, name: string, args: any[], open: number, target: string, c: Ctx): Site => {
     const st = c.stmt, spread = args.findIndex((a) => a.type === 'SpreadElement');
     const s: Site = { id: t.sites.length, kind, path, from: n.start + off, to: n.end + off, name, args: (spread < 0 ? args : args.slice(0, spread)).map((a) => arg(a, c.scope)), open: open + off, target, start: (st?.start ?? n.start) + off, end: (st?.end ?? n.end) + off, canInsert: !!st, indent: indentAt(st?.start ?? n.start), fn: c.fn };
+    if (!target && (kind === 'new' || kind === 'use') && st?.type === 'ExpressionStatement') {
+      const e = st.expression;
+      if (e === n) s.unnamed = 'statement';
+      else if (e.type === 'CallExpression' && !e.optional && e.arguments.length === 1 && e.arguments[0] === n && e.callee.type === 'MemberExpression' && !e.callee.computed && e.callee.property.name === 'add' && simple(e.callee.object)) s.unnamed = 'added';
+    }
     t.sites.push(s);
     return s;
   };

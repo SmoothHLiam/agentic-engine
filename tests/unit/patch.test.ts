@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { applyEdits, sortEdits } from '../../src/shared/markup.ts';
+import { applyEdits, invertEdits, sortEdits, type TextEdit } from '../../src/shared/markup.ts';
 import { instrumentCode } from '../../src/editor/core/instrument.ts';
 import { Batch, colourText, radians, Source, type VecWrite } from '../../src/editor/core/patch.ts';
 import { createRecorder } from '../../src/bridge/record.ts';
@@ -13,12 +13,14 @@ function page(code: string) {
   const js = applyEdits(text, instrumentCode(text, 0, 'index.html', false, src.tracks));
   new Function('THREE', '__ae', 'out', js)(THREE, rec.api, out);
   src.counts = rec.counts; src.perFrame = rec.perFrame;
-  const run = (f: (b: Batch) => any) => { const b = new Batch(), r = f(b); b.commit((path, edits) => { text = applyEdits(text, edits); src.tracks.shift(path, sortEdits(edits.filter((e) => e.from !== e.to || e.insert))); }); return r; };
+  const history: TextEdit[][] = [], edit = (path: string, edits: TextEdit[]) => { text = applyEdits(text, edits); src.tracks.shift(path, sortEdits(edits.filter((e) => e.from !== e.to || e.insert))); };
+  const run = (f: (b: Batch) => any) => { const b = new Batch(), r = f(b); b.commit((path, edits) => { history.push(invertEdits(text, edits)); edit(path, edits); }); return r; };
+  const undo = () => edit('index.html', history.pop()!);
   const writes = new Map<any, any>(), wOf = (v: any) => writes.get(v) ?? rec.w(v);
-  const vec = (o: any, kind: 'position' | 'rotation' | 'scale', next: number[]) => run((b) => { const rot = kind === 'rotation', v = o[kind], now = [v.x, v.y, v.z].map((n) => (rot ? (n * 180) / Math.PI : n)), w: VecWrite = { w: wOf(v), born: rec.born.get(o), member: '.' + kind, now, next, text: (n, old) => (rot ? radians(n, old) : String(+n.toFixed(3))), value: (n) => (rot ? (n * Math.PI) / 180 : n), scale: kind === 'scale' }, r = src.vec(b, w); if (r && 'ok' in r) { if (r.writes) writes.set(v, r.writes); const q = next.map((n) => (rot ? (n * Math.PI) / 180 : n)); v.set(q[0], q[1], q[2]); } return r; });
+  const vec = (o: any, kind: 'position' | 'rotation' | 'scale', next: number[], called = '') => run((b) => { const rot = kind === 'rotation', v = o[kind], now = [v.x, v.y, v.z].map((n) => (rot ? (n * 180) / Math.PI : n)), w: VecWrite = { w: wOf(v), born: rec.born.get(o), got: rec.got.get(o), called, member: '.' + kind, now, next, text: (n, old) => (rot ? radians(n, old) : String(+n.toFixed(3))), value: (n) => (rot ? (n * Math.PI) / 180 : n), scale: kind === 'scale' }, r = src.vec(b, w); if (r && 'ok' in r) { if (r.writes) writes.set(v, r.writes); const q = next.map((n) => (rot ? (n * Math.PI) / 180 : n)); v.set(q[0], q[1], q[2]); } return r; });
   /** Runs the edited file again, untouched, to see that it really does what was asked. */
   const again = () => { const o: any = {}; new Function('THREE', 'out', text)(THREE, o); return o; };
-  return { src, rec, out, run, vec, again, get text() { return text; }, writes };
+  return { src, rec, out, run, undo, vec, again, get text() { return text; }, writes };
 }
 
 test('changes the numbers in a position.set() call', () => {
@@ -58,8 +60,69 @@ test('follows a helper function back to the call that made the object', () => {
   assert.match(p.text, /addTree\(1, 2\);\naddTree\(-5, 6\.5, 1\.5\);\naddTree\(8, -3\);/);
   p.vec(p.out.t[1], 'scale', [2, 2, 2]);
   assert.match(p.text, /addTree\(-5, 6\.5, 2\);/);
-  assert.equal(p.vec(p.out.t[0], 'position', [1, 3, 2]), null, 'the height is shared by every tree, so the code has no place for one');
-  assert.deepEqual(p.again().t.map((t: any) => t.position.toArray()), [[1, 0, 2], [-5, 0, 6.5], [8, 0, -3]]);
+  // The height is the same for every tree. For one of them it is said after the call.
+  p.vec(p.out.t[0], 'position', [1, 3, 2], 'Tree');
+  assert.match(p.text, /const tree1 = addTree\(1, 2\);\ntree1\.position\.y = 3;\naddTree\(-5/);
+  p.vec(p.out.t[0], 'position', [1.5, 3.25, 2], 'Tree');
+  assert.match(p.text, /const tree1 = addTree\(1\.5, 2\);\ntree1\.position\.y = 3\.25;\naddTree\(-5/);
+  assert.deepEqual(p.again().t.map((t: any) => t.position.toArray()), [[1.5, 3.25, 2], [-5, 0, 6.5], [8, 0, -3]]);
+});
+
+test('writes about an object next to the call that made it', () => {
+  const p = page(`const scene = new THREE.Scene();\nfunction createCabin() {\n  const cabin = new THREE.Group();\n  cabin.add(new THREE.Mesh());\n  return cabin;\n}\nconst cabin = createCabin();\nscene.add(cabin);\nconst other = createCabin(); // the second one\nscene.add(other);\nout.c = [cabin, other];`), [a, b] = p.out.c;
+  p.vec(a, 'rotation', [0, 30, 0]); p.vec(a, 'position', [1, 0, 2]); p.vec(a, 'scale', [2, 2, 2]);
+  assert.match(p.text, /const cabin = createCabin\(\);\ncabin\.rotation\.y = Math\.PI \/ 6;\ncabin\.position\.set\(1, 0, 2\);\ncabin\.scale\.setScalar\(2\);\nscene\.add\(cabin\);/);
+  p.vec(a, 'rotation', [0, 45, 0]); p.vec(a, 'position', [1, 0, 5]); p.vec(a, 'scale', [2.5, 2.5, 2.5]); p.vec(a, 'scale', [2.5, 1, 2.5]);
+  p.vec(b, 'position', [9, 0, 0]);
+  assert.match(p.text, /const other = createCabin\(\); \/\/ the second one\nother\.position\.set\(9, 0, 0\);/);
+  const c = p.again().c;
+  assert.deepEqual([c[0].position.toArray(), c[0].scale.toArray(), +c[0].rotation.y.toFixed(4), c[1].position.toArray(), c[1].scale.toArray()], [[1, 0, 5], [2.5, 1, 2.5], 0.7854, [9, 0, 0], [1, 1, 1]]);
+});
+
+test('names an object that the code adds without naming it', () => {
+  const p = page(`const scene = new THREE.Scene();\nconst makeLamp = (x, h = 2) => { const g = new THREE.Group(); g.position.set(x, h, 0); return g; };\nfunction init() {\n  scene.add(makeLamp(3)); // by the door\n  scene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)))\n}\ninit();\nout.s = scene;`), [lamp, box] = p.out.s.children;
+  p.vec(lamp, 'rotation', [0, 90, 0], 'Lamp'); p.vec(lamp, 'position', [4, 2, 0], 'Lamp'); p.vec(lamp, 'position', [4, 2.5, 0], 'Lamp');
+  assert.match(p.text, /  const lamp = makeLamp\(4\);\n  lamp\.rotation\.y = Math\.PI \/ 2;\n  lamp\.position\.y = 2\.5;\n  scene\.add\(lamp\); \/\/ by the door\n/);
+  p.run((b) => { p.src.vec(b, { w: undefined, born: p.rec.born.get(box), called: 'Box', member: '.position', now: [0, 0, 0], next: [0, 1, 0], text: String, value: (n) => n }); p.src.prop(b, { born: p.rec.born.get(box), called: 'Box', prop: 'castShadow', now: false, value: true, text: () => 'true' }); });
+  assert.match(p.text, /  const box = new THREE\.Mesh\(new THREE\.BoxGeometry\(1, 1, 1\)\);\n  box\.position\.set\(0, 1, 0\);\n  box\.castShadow = true;\n  scene\.add\(box\);\n\}/);
+  const [l, m] = p.again().s.children;
+  assert.deepEqual([l.position.toArray(), +l.rotation.y.toFixed(4), m.position.toArray(), m.castShadow], [[4, 2.5, 0], 1.5708, [0, 1, 0], true]);
+});
+
+test('finds objects inside what a helper or class hands back', () => {
+  const p = page(`out.m = [];\nclass Car { constructor(x) { this.speed = 1; this.body = new THREE.Mesh(); this.body.position.x = x; out.m.push(this.body); } }\nconst createGate = () => { const group = new THREE.Group(); out.m.push(group); return { group, open: false }; };\nconst car = new Car(1); new Car(5);\nconst gate = createGate(), gate2 = createGate();`);
+  p.vec(p.out.m[0], 'rotation', [0, 0, 90]); p.vec(p.out.m[1], 'position', [5, 1, 0], 'Body'); p.vec(p.out.m[3], 'position', [0, 0, 7]);
+  assert.match(p.text, /const car = new Car\(1\); car\.body\.rotation\.z = Math\.PI \/ 2; const body1 = new Car\(5\);\nbody1\.body\.position\.y = 1;/);
+  assert.match(p.text, /const gate = createGate\(\), gate2 = createGate\(\);\ngate2\.group\.position\.set\(0, 0, 7\);/);
+  assert.deepEqual(p.again().m.map((m: any) => m.position.toArray()), [[1, 0, 0], [5, 1, 0], [0, 0, 0], [0, 0, 7]]);
+});
+
+test('names it gives are valid and unused', () => {
+  const p = page(`out.t = [];\nconst scene = new THREE.Scene(), tree2 = 1;\nfunction addThing() { const tree = new THREE.Group(); out.t.push(tree); return tree; }\n${'addThing();\n'.repeat(6)}`), names = ['Tree', 'Switch', 'Window', 'Tree (3)', '\u6728', 'BIG Rock 12'];
+  p.run((b) => p.out.t.forEach((o: any, i: number) => p.src.vec(b, { w: undefined, born: p.rec.born.get(o), got: p.rec.got.get(o), called: names[i], member: '.position', now: [0, 0, 0], next: [i + 1, 0, 0], text: String, value: (n) => n })));
+  assert.deepEqual([...p.text.matchAll(/const (\w+) = addThing/g)].map((m) => m[1]), ['tree1', 'switch1', 'window1', 'tree4', 'object', 'bigRock12']);
+  assert.deepEqual(p.again().t.map((t: any) => t.position.x), [1, 2, 3, 4, 5, 6]);
+});
+
+test('an undone name is not used again', () => {
+  const p = page(`out.t = [];\nfunction addTree() { const t = new THREE.Group(); out.t.push(t); return t; }\naddTree();\naddTree();`), before = p.text;
+  p.vec(p.out.t[0], 'position', [1, 0, 0], 'Tree'); p.undo();
+  assert.equal(p.text, before);
+  assert.equal(p.vec(p.out.t[0], 'rotation', [0, 5, 0], 'Tree'), null, 'until the page has been read again');
+  assert.equal(p.text, before);
+});
+
+test('a loop or a helper used many times still has no place for one object', () => {
+  const p = page(`out.t = [];\nconst make = () => { const t = new THREE.Group(); out.t.push(t); return t; };\nfor (let i = 0; i < 3; i++) { const t = make(); t.position.x = i; }\nif (out.t.length) make();\nconst list = [make(), make()];`), before = p.text;
+  for (const t of p.out.t) assert.equal(p.vec(t, 'rotation', [0, 10, 0], 'T'), null);
+  assert.equal(p.text, before);
+});
+
+test('what runs after the call has the last word', () => {
+  const p = page(`out.t = [];\nfunction addTree(x) { const t = new THREE.Group(); t.position.set(x, 0, Math.min(1, 2)); out.t.push(t); return t; }\nconst a = addTree(1), b = addTree(2);\na.position.y = out.t.length * 0.5;\naddTree(3);`);
+  p.vec(p.out.t[0], 'position', [1, 4, 6]);
+  assert.deepEqual(p.again().t.map((t: any) => t.position.toArray()), [[1, 4, 6], [2, 0, 1], [3, 0, 1]]);
+  assert.match(p.text, /a\.position\.y = out\.t\.length \* 0\.5;\na\.position\.set\(1, 4, 6\);/);
 });
 
 test('follows nested helpers and object parameters', () => {

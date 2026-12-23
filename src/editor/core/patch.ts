@@ -3,9 +3,9 @@
 import { sortEdits, type TextEdit } from '../../shared/markup.ts';
 import { fmt, parseColor } from '../../shared/values.ts';
 import { Tracks, type Arg, type Site } from './instrument.ts';
-import type { Ref } from '../../bridge/record.ts';
+import type { Got, Ref } from '../../bridge/record.ts';
 
-export type { Ref } from '../../bridge/record.ts';
+export type { Got, Ref } from '../../bridge/record.ts';
 /** The last lines that set each part of a value. "*" set all of it. */
 export type Writes = Record<string, Ref> | undefined;
 export interface Place { path: string; arg: Arg }
@@ -14,6 +14,8 @@ export interface Place { path: string; arg: Arg }
 export class Batch {
   private paths = new Map<string, { edit: TextEdit; done?: (at: number) => void }[]>();
   private of(path: string) { let l = this.paths.get(path); if (!l) this.paths.set(path, (l = [])); return l; }
+  /** Statements this change is splitting off, and where lines about them go. */
+  readonly split = new Map<Site, number>();
   get empty(): boolean { return !this.paths.size; }
   replace(p: Place, text: string, value: Arg['value']): void {
     const l = this.of(p.path), a = p.arg, insert = a.short ? `${a.short}: ${text}` : text, same = l.find((x) => x.edit.from === a.from && x.edit.to === a.to);
@@ -22,7 +24,8 @@ export class Batch {
     // `{ color }` becomes `{ color: 0xff0000 }`; only the second half is the value.
     if (a.short) { delete a.short; l.push({ edit: { from: a.to, to: a.to, insert: '' }, done: (at) => { a.from = at - text.length; a.to = at; } }); }
   }
-  insert(path: string, at: number, text: string, done?: (at: number) => void): void { this.of(path).push({ edit: { from: at, to: at, insert: text }, done }); }
+  insert(path: string, at: number, text: string, done?: (at: number) => void): void { this.swap(path, at, at, text, done); }
+  swap(path: string, from: number, to: number, text: string, done?: (at: number) => void): void { this.of(path).push({ edit: { from, to, insert: text }, done }); }
   /** `apply` changes the file; afterwards each inserted piece learns where it ended up. */
   commit(apply: (path: string, edits: TextEdit[]) => void): void {
     for (const [path, l] of this.paths) {
@@ -32,7 +35,7 @@ export class Batch {
       apply(path, real);
       for (const x of l) x.done?.(at.get(x.edit)!);
     }
-    this.paths.clear();
+    this.paths.clear(); this.split.clear();
   }
 }
 
@@ -59,6 +62,9 @@ export interface PropWrite {
   /** The line that last set it, if one did. */
   wrote?: Ref;
   born?: Ref;
+  got?: Got;
+  /** What the editor calls the object, in case the code needs a name for it. */
+  called?: string;
   /** Position in the constructor's arguments, or name in its options object. */
   arg?: number;
   option?: string;
@@ -75,17 +81,20 @@ export interface PropWrite {
   /** More code for a new line, with $ for the object. */
   after?: string;
 }
-export interface VecWrite { w: Writes; born?: Ref; /** ".position" */ member: string; now: number[]; next: number[]; text(v: number, old: string): string; value(v: number): number; scale?: boolean; /** Extra code for a new line, such as updating a light's target. */ after?: string }
+export interface VecWrite { w: Writes; born?: Ref; got?: Got; called?: string; /** ".position" */ member: string; now: number[]; next: number[]; text(v: number, old: string): string; value(v: number): number; scale?: boolean; /** Extra code for a new line, such as updating a light's target. */ after?: string }
 export type Outcome = { ok: true; ref?: Ref; writes?: Writes } | { driven: Site } | null;
 
 const AXES = ['x', 'y', 'z'] as const;
+const RESERVED = /^(?:arguments|async|await|break|case|catch|class|const|continue|debugger|default|delete|do|document|else|enum|eval|export|extends|false|finally|for|function|if|implements|import|in|instanceof|interface|let|location|new|null|package|private|protected|public|return|static|super|switch|this|throw|top|true|try|typeof|var|void|while|window|with|yield)$/;
 
 /** A page's code and what running it showed. */
 export class Source {
   tracks = new Tracks();
   counts: Record<number, number> = {};
   perFrame = new Set<number>();
-  constructor(private text: (path: string) => string) {}
+  private names = new Set<string>();
+  /** `text` reads a file. `used` says whether a name appears anywhere in the project's code. */
+  constructor(private text: (path: string) => string, private used: (name: string) => boolean = () => false) {}
 
   site(r?: Ref | null): Site | null { return (r && this.tracks.sites[r[0]]) || null; }
   once(s: Site): boolean { return this.counts[s.id] === 1; }
@@ -99,8 +108,8 @@ export class Source {
     return /[(,=:[{]/.test(before) && (after === '' || /[),;\]}]/.test(after) || /^[ \t]*\r?\n/.test(rest) || rest.startsWith('<'));
   }
 
-  /** Follows a value to the literal that decides it, through parameters and lists of data. */
-  find(a: Arg | undefined, r: Ref, now: any, colour = false): Place | null {
+  /** Follows a value to the literal that decides it, through parameters and lists of data. `outside`: a line after the call is possible too, so a helper's parameter can be left alone. */
+  find(a: Arg | undefined, r: Ref, now: any, colour = false, outside = false): Place | null {
     const first = this.site(r);
     if (!a || !first) return null;
     const eq = (v: any) => (colour ? hexOf(v) === hexOf(now) : same(v, now)), inner = (x: Arg): Arg => (colour && x.shape === 'new' && x.fields?.[0] && !x.fields[1] ? x.fields[0] : x);
@@ -121,8 +130,42 @@ export class Source {
       nth = k[1];
       levels.push({ s: up, a: inner(x) });
     }
-    for (const { s, a: x } of levels.reverse()) if (this.once(s) && !s.chained && (!x.constant || s === first || eq(x.value)) && this.sound(s.path, x)) return { path: s.path, arg: x };
+    for (const { s, a: x } of levels.reverse()) if (this.once(s) && !s.chained && (!x.constant || s === first || eq(x.value)) && !(outside && x.bind && 'param' in x.bind) && this.sound(s.path, x)) return { path: s.path, arg: x };
     return null;
+  }
+
+  /** Where a new line about an object can go, and what the object is called there. A call that made and returned it comes first. */
+  private spot(b: Batch, got: Got | undefined, born: Ref | undefined, called = ''): { after: Site; object: string } | null {
+    for (const [r, path] of [...(got ?? []), ...(born ? [[born, ''] as [Ref, string]] : [])]) {
+      const s = this.site(r);
+      if (!s || !this.once(s) || !s.canInsert || this.perFrame.has(s.id)) continue;
+      const kept = !s.given || b.split.has(s) || this.text(s.path).startsWith(`const ${s.given} = `, s.start), name = s.target ? (kept ? s.target : '') : this.christen(b, s, called);
+      if (name) return { after: s, object: name + path };
+    }
+    return null;
+  }
+  /** Of the lines that set something, those that ran after the object was handed over, or null if it never was. */
+  private since(got: Got | undefined, refs: Ref[]): Ref[] | null { const g = got?.find(([r]) => { const s = this.site(r); return s && this.once(s) && s.canInsert && (s.target || s.unnamed); })?.[0]; return g ? refs.filter((r) => !r[2].some(([s, n]) => s === g[0] && n === g[1])) : null; }
+  /** Turns `addTree(3, 1);` into `const tree = addTree(3, 1);`, and splits `scene.add(makeTree(3, 1))` in two. */
+  private christen(b: Batch, s: Site, called: string): string {
+    const t = this.text(s.path), before = t.slice(s.start, s.from), tail = t.slice(s.to, s.end);
+    if (!s.unnamed || (s.unnamed === 'statement' ? before.trim() !== '' : !/^[\w$.]+\.add\(\s*$/.test(before) || !/^\s*\)\s*;?$/.test(tail))) return '';
+    // The Hierarchy calls them Tree, Tree (1), Tree (2); code says tree1, tree2, tree3.
+    const nth = / \((\d+)\)$/.exec(called), words = called.replace(/ \(\d+\)$/, '').match(/[A-Za-z0-9]+/g) ?? [], base = words.map((w) => (w === w.toUpperCase() ? w.toLowerCase() : w)).map((w, i) => (i ? w[0].toUpperCase() : w[0].toLowerCase()) + w.slice(1)).join('').replace(/^\d+/, '') || 'object';
+    const taken = (n: string) => RESERVED.test(n) || n in globalThis || this.names.has(n) || new RegExp(`(?<![\\w$])${n}(?![\\w$])`).test(t) || this.used(n);
+    let name = nth ? base + (Number(nth[1]) + 1) : base;
+    for (let i = nth || /\d$/.test(base) ? 2 : 1, stem = base.replace(/\d+$/, ''); taken(name); i++) name = stem + i;
+    this.names.add(name);
+    const head = `const ${name} = `, twins = this.tracks.sites.filter((x) => x.path === s.path && x.from === s.from && x.to === s.to), each = (f: (x: Site) => void) => twins.forEach(f);
+    if (s.unnamed === 'statement') b.insert(s.path, s.start, head, (at) => each((x) => { x.from = at + head.length; }));
+    else {
+      each((x) => b.split.set(x, s.to));
+      b.swap(s.path, s.start, s.from, head);
+      b.insert(s.path, s.to, ';', (at) => each((x) => { x.to = at; x.end = at + 1; }));
+      b.swap(s.path, s.to, s.end, `\n${s.indent}${before.replace(/\(\s*$/, '')}(${name});`);
+    }
+    each((x) => { x.target = x.given = name; delete x.unnamed; });
+    return name;
   }
 
   /** A line can be added after this one, naming the object it is about. */
@@ -130,8 +173,13 @@ export class Source {
 
   /** Adds `object.member = value` or `object.method(args)` as a line of its own, and remembers it. */
   line(b: Batch, after: Site, object: string, member: string, args: string[], values: any[], extra = ''): Ref {
-    // Below the statement and its comment, or beside it when the line holds more code.
-    const rest = /^[^\n]*/.exec(this.text(after.path).slice(after.end))![0], note = /^\s*(\/\/.*|<\/script.*)?$/.test(rest), at0 = after.end + (/^\s*\/\//.test(rest) ? rest.trimEnd().length : 0);
+    // Below the statement, its comment and the lines that already set this object up, or beside it when the line holds more code.
+    const cut = b.split.get(after), t = this.text(after.path), rest = cut === undefined ? /^[^\n]*/.exec(t.slice(after.end))![0] : '', note = /^\s*(\/\/.*|<\/script.*)?$/.test(rest);
+    let at0 = cut ?? after.end + (/^\s*\/\//.test(rest) ? rest.trimEnd().length : 0);
+    if (cut === undefined && note && !/^\s*</.test(rest)) {
+      const about = object.replace(/\.(position|rotation|scale|target|material|color)\b.*$/, '').replace(/[$.]/g, '\\$&'), next = new RegExp(`^[ \\t]*\\n[ \\t]*${about}\\.[^\\n\`]*;[ \\t]*(?://[^\\n]*)?(?=\\n|$)`), whole = (x: string) => (x.match(/[([{]/g)?.length ?? 0) === (x.match(/[)\]}]/g)?.length ?? 0);
+      for (let m; (m = next.exec(t.slice(at0, at0 + 1000))) && whole(m[0]); ) at0 += m[0].length;
+    }
     const call = !member.endsWith('='), name = member.replace(/\s*=$/, ''), lead = note ? `\n${after.indent}` : ' ', head = `${object}.${name}${call ? '(' : ' = '}`, body = args.join(', '), text = `${lead}${head}${body}${call ? ')' : ''};${extra}`;
     const s: Site = { id: this.tracks.sites.length, kind: call ? 'call' : 'set', path: after.path, from: after.end, to: after.end, name, args: values.map((value) => ({ from: after.end, to: after.end, constant: true, value })), open: after.end, target: object, start: after.end, end: after.end, canInsert: true, indent: after.indent, fn: after.fn };
     this.tracks.sites.push(s);
@@ -152,10 +200,12 @@ export class Source {
     const put = (p: Place | null): Outcome => { if (!p) return null; b.replace(p, o.text(this.read(p.path, p.arg)), o.value); return { ok: true }; };
     if (w) {
       const direct = w.kind === 'set' || (o.colour && ['set', 'setHex', 'setStyle'].includes(w.name) && w.args.length === 1) || w.name === 'setClearColor';
-      const done = direct ? put(this.find(w.args[0], o.wrote!, o.now, o.colour)) : null;
+      const done = direct ? put(this.find(w.args[0], o.wrote!, o.now, o.colour, !!this.since(o.got, []))) : null;
       if (done) return done;
       // Set by something that can't be rewritten: say the new value on the next line.
       if (o.via === '') return null;
+      // The function that made it sets this on everything it makes: say otherwise after the call.
+      if (this.since(o.got, [o.wrote!])?.length === 0) { const at = this.spot(b, o.got, undefined, o.called); if (at) return { ok: true, ref: this.assign(b, at.after, at.object, o) }; }
       const object = o.colour && w.kind === 'call' && w.name !== 'setClearColor' ? w.target.replace(/\.\w+$/, '') : w.target;
       return this.canFollow(w, object) ? { ok: true, ref: this.assign(b, w, object, o) } : null;
     }
@@ -169,8 +219,9 @@ export class Source {
       const done = s.args[o.arg] ? put(this.find(s.args[o.arg], o.born!, o.now, o.colour)) : this.once(s) && s.args.length + (o.fill?.length ?? 0) > o.arg ? this.addArgs(b, s, o) : null;
       if (done) return done;
     }
-    const target = o.via ?? s.target;
-    return this.canFollow(s, target) ? { ok: true, ref: this.assign(b, s, target, o) } : null;
+    if (o.via !== undefined) return this.canFollow(s, o.via) ? { ok: true, ref: this.assign(b, s, o.via, o) } : null;
+    const at = this.spot(b, o.got, o.born, o.called);
+    return at && { ok: true, ref: this.assign(b, at.after, at.object, o) };
   }
   private assign(b: Batch, after: Site, object: string, o: PropWrite): Ref { const m = /^(.*)\.(\w+)\(\)$/.exec(o.prop), extra = o.after?.replace('$', object); return m ? this.line(b, after, `${object}.${m[1]}`, m[2], [o.text('')], [o.value], extra) : this.line(b, after, object, `${o.prop} =`, [o.text('')], [o.value], extra); }
 
@@ -205,27 +256,36 @@ export class Source {
     const refs = AXES.map((a) => o.w?.[a] ?? o.w?.['*']), changed = [0, 1, 2].filter((i) => Math.abs(o.next[i] - o.now[i]) > 1e-6), drivers = changed.map((i) => this.driven(refs[i])), free = changed.filter((_, k) => !drivers[k]);
     if (!changed.length) return { ok: true };
     if (!free.length) return { driven: drivers[0]! };
-    const val = (i: number) => o.value(o.next[i]);
-    const place = (i: number): Place | null => { const r = refs[i], s = this.site(r); if (!r || !s) return null; const a = s.kind === 'set' || s.name === `set${'XYZ'[i]}` ? s.args[0] : s.name === 'set' && s.args.length >= 3 ? s.args[i] : undefined; return this.find(a, r, o.value(o.now[i])); };
+    const val = (i: number) => o.value(o.next[i]), outside = !!this.since(o.got, []);
+    const place = (i: number): Place | null => { const r = refs[i], s = this.site(r); if (!r || !s) return null; const a = s.kind === 'set' || s.name === `set${'XYZ'[i]}` ? s.args[0] : s.name === 'set' && s.args.length >= 3 ? s.args[i] : undefined; return this.find(a, r, o.value(o.now[i]), false, outside); };
     // One number for all three sides.
     const all = this.site(o.w?.['*']);
-    if (o.scale && all?.name === 'setScalar' && !refs.some((r) => r !== o.w!['*']) && Math.abs(o.next[0] - o.next[1]) < 1e-6 && Math.abs(o.next[1] - o.next[2]) < 1e-6) { const p = this.find(all.args[0], o.w!['*'], o.value(o.now[0])); if (p) { b.replace(p, o.text(o.next[0], this.read(p.path, p.arg)), val(0)); return { ok: true }; } }
+    if (o.scale && all?.name === 'setScalar' && !refs.some((r) => r !== o.w!['*']) && Math.abs(o.next[0] - o.next[1]) < 1e-6 && Math.abs(o.next[1] - o.next[2]) < 1e-6) { const p = this.find(all.args[0], o.w!['*'], o.value(o.now[0]), false, outside); if (p) { b.replace(p, o.text(o.next[0], this.read(p.path, p.arg)), val(0)); return { ok: true }; } }
     const places = free.map(place), lost = free.filter((_, k) => !places[k]);
     const fill = () => free.forEach((i, k) => { const p = places[k]; if (p) b.replace(p, o.text(o.next[i], this.read(p.path, p.arg)), val(i)); });
     if (!lost.length) { fill(); return { ok: true }; }
     // No number to change: add a line after the last one that had a say.
-    const used = [...new Set(refs.filter(Boolean).map((r) => this.site(r)!))], born = this.site(o.born);
-    if (used.length) {
-      const last = used.reduce((x, y) => (y.end > x.end ? y : x)), object = last.target;
-      if (used.some((s) => s.fn !== last.fn || s.path !== last.path) || !this.canFollow(last, object)) return null;
-      const writes: Writes = { ...o.w }, expr = last.name === 'lookAt' || /^(rotate|translate)/.test(last.name) ? object + o.member : object;
-      if (o.w!['*'] || lost.length > 1) { const r = this.line(b, last, expr, 'set', [0, 1, 2].map((i) => o.text(o.next[i], '')), [0, 1, 2].map(val), o.after?.replace('$', object.replace(o.member, ''))); return { ok: true, writes: { '*': r } }; }
-      fill();
-      for (const i of lost) writes[AXES[i]] = this.line(b, last, expr, `${AXES[i]} =`, [o.text(o.next[i], '')], [val(i)]);
-      return { ok: true, writes };
+    const wrote = refs.filter((r): r is Ref => !!r), later = this.since(o.got, wrote), used = [...new Set((later ?? wrote).map((r) => this.site(r)!))];
+    if (!used.length) {
+      // Next to where it was made only if nothing set it since: that would undo the new line.
+      const at = this.spot(b, o.got, wrote.length ? undefined : o.born, o.called);
+      if (!at) return null;
+      const object = at.object + o.member, extra = o.after?.replace('$', at.object), turn = o.member === '.rotation', even = o.scale && Math.abs(o.next[0] - o.next[1]) < 1e-6 && Math.abs(o.next[1] - o.next[2]) < 1e-6;
+      // One axis of its own, when the rest is decided elsewhere or a turn is all there is.
+      if (lost.length < 3 && (wrote.length || (turn && lost.length === 1))) {
+        const writes: Writes = { ...o.w };
+        fill();
+        lost.forEach((i, k) => { writes[AXES[i]] = this.line(b, at.after, object, `${AXES[i]} =`, [o.text(o.next[i], '')], [val(i)], k === lost.length - 1 ? extra : ''); });
+        return { ok: true, writes };
+      }
+      return { ok: true, writes: { '*': even ? this.line(b, at.after, object, 'setScalar', [o.text(o.next[0], '')], [val(0)], extra) : this.line(b, at.after, object, 'set', [0, 1, 2].map((i) => o.text(o.next[i], '')), [0, 1, 2].map(val), extra) } };
     }
-    if (!this.canFollow(born, born?.target ?? '')) return null;
-    const r = this.line(b, born, born.target + o.member, 'set', [0, 1, 2].map((i) => o.text(o.next[i], '')), [0, 1, 2].map(val), o.after?.replace('$', born.target));
-    return { ok: true, writes: { '*': r } };
+    const last = used.reduce((x, y) => (y.end > x.end ? y : x)), object = last.target;
+    if (used.some((s) => s.fn !== last.fn || s.path !== last.path) || !this.canFollow(last, object)) return null;
+    const writes: Writes = { ...o.w }, expr = last.name === 'lookAt' || /^(rotate|translate)/.test(last.name) ? object + o.member : object;
+    if (o.w!['*'] || lost.length > 1) { const r = this.line(b, last, expr, 'set', [0, 1, 2].map((i) => o.text(o.next[i], '')), [0, 1, 2].map(val), o.after?.replace('$', object.replace(o.member, ''))); return { ok: true, writes: { '*': r } }; }
+    fill();
+    for (const i of lost) writes[AXES[i]] = this.line(b, last, expr, `${AXES[i]} =`, [o.text(o.next[i], '')], [val(i)]);
+    return { ok: true, writes };
   }
 }
