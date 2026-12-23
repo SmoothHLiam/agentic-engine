@@ -14,10 +14,10 @@
 // Needs Node 18 or newer and Chrome, Edge or Chromium (or CHROME=/path/to/it).
 import { createServer } from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { DOCS, SITE, fromNpm, reachable } from './lib.mjs';
 
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; }, flag = (n) => { const i = args.indexOf(n); return i >= 0 && !!args.splice(i, 1); };
 const wait = Number(opt('--wait', 3)), [w, h] = opt('--size', '1280x720').split('x').map(Number), keys = opt('--keys', ''), click = opt('--click', ''), code = opt('--eval', ''), same = opt('--same', ''), other = same && path.resolve(same), objects = flag('--objects');
@@ -68,23 +68,12 @@ child.stdio[4].on('data', (d) => { buf += d; for (let i; (i = buf.indexOf('\0'))
 const send = (method, params = {}) => new Promise((ok, no) => { const n = ++id; asks.set(n, (m) => (m.error ? no(new Error(`${method}: ${m.error.message}`)) : ok(m.result))); child.stdio[3].write(JSON.stringify({ id: n, method, params, ...(session ? { sessionId: session } : {}) }) + '\0'); });
 const say = (level, text) => { const t = `${level}: ${text}`.slice(0, 600); if (!heard.includes(t)) heard.push(t); };
 
-// Before the engine is on the web, or without a network, use the copy next to this skill.
-const SITE = 'https://smoothhliam.github.io/agentic-engine/', docs = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../docs');
-
-// Cloud sandboxes often block script CDNs but allow npm, which has the same files.
-const CDNS = ['https://cdn.jsdelivr.net/npm/*', 'https://unpkg.com/*', 'https://cdnjs.cloudflare.com/ajax/libs/three.js/*'], open = {};
-const reachable = (origin) => (open[origin] ??= fetch(origin, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(() => true, () => false));
-function fromNpm(url) {
-  const c = /cdnjs[^/]*\/ajax\/libs\/three\.js\/r?(?:0\.)?(\d+)(?:\.0)?\/(.+)$/.exec(url), m = c ? [0, 'three', `0.${c[1]}.0`, `build/${c[2]}`] : /^https:\/\/[^/]+\/(?:npm\/)?((?:@[^/@]+\/)?[^/@]+)@([^/]+)\/([^?#]+)/.exec(url);
-  if (!m) return null;
-  const dir = path.join(tmpdir(), 'ae-npm', `${m[1]}@${m[2]}`.replace(/[^\w.@-]/g, '_')), win = process.platform === 'win32';
-  if (!existsSync(path.join(dir, 'package'))) { mkdirSync(dir, { recursive: true }); spawnSync('npm', ['pack', `${m[1]}@${m[2]}`, '--silent'], { cwd: dir, shell: win }); const tgz = readdirSync(dir).find((f) => f.endsWith('.tgz')); if (tgz) spawnSync('tar', ['-xzf', tgz], { cwd: dir, shell: win }); }
-  const f = path.join(dir, 'package', path.normalize(m[3]));
-  return f.startsWith(dir) && existsSync(f) ? readFileSync(f) : null;
-}
+// Pages load the engine from its site, or from the copy next to this skill when there is one. Scripts
+// from CDNs that this machine can't reach come from npm.
+const CDNS = ['https://cdn.jsdelivr.net/npm/*', 'https://unpkg.com/*', 'https://cdnjs.cloudflare.com/ajax/libs/three.js/*'];
 const give = (requestId, body, type = 'text/javascript') => send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: type }, { name: 'Access-Control-Allow-Origin', value: '*' }], body: body.toString('base64') });
 async function answer({ requestId, request: { url } }) {
-  if (url.startsWith(SITE)) { const f = path.join(docs, new URL(url).pathname.replace('/agentic-engine/', '')); if (existsSync(f)) return give(requestId, readFileSync(f)); } else if (!(await reachable(new URL(url).origin))) { const b = fromNpm(url); if (b) return give(requestId, b, /\.css$/.test(url) ? 'text/css' : undefined); }
+  if (url.startsWith(SITE)) { const f = path.join(DOCS, new URL(url).pathname.replace('/agentic-engine/', '')); if (existsSync(f)) return give(requestId, readFileSync(f)); } else if (!(await reachable(new URL(url).origin))) { const b = fromNpm(url); if (b) return give(requestId, b, /\.css$/.test(url) ? 'text/css' : undefined); }
   return send('Fetch.continueRequest', { requestId });
 }
 
@@ -169,7 +158,7 @@ try {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   session = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
   await Promise.all([send('Page.enable'), send('Runtime.enable'), send('Log.enable'), send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 })]);
-  await send('Fetch.enable', { patterns: [...(existsSync(path.join(docs, 'runtime/1/agentic-engine.js')) ? [SITE + '*'] : []), ...CDNS].map((urlPattern) => ({ urlPattern })) });
+  await send('Fetch.enable', { patterns: [...(existsSync(path.join(DOCS, 'runtime/1/agentic-engine.js')) ? [SITE + '*'] : []), ...CDNS].map((urlPattern) => ({ urlPattern })) });
   if (other || objects || keys) await send('Page.addScriptToEvaluateOnNewDocument', { source: other || !keys ? STILL : STEP + (objects ? ';' + STILL.replace(/let seed[^]*?f\(0\)\);\n/, '') : '') });
   await show(file);
   if (other) {

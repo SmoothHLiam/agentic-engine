@@ -49,7 +49,7 @@ const jobs = [
   { entryPoints: ['src/bridge/files.ts'], outfile: `${OUT}/editor/files.js`, format: 'iife', minify: true, supported: { 'template-literal': false } },
   ...(existsSync('src/bridge/overrides.ts') ? [{ entryPoints: ['src/bridge/overrides.ts'], outfile: `${OUT}/editor/overrides.js`, format: 'iife', minify: true, supported: { 'template-literal': false } }] : []),
   ...(existsSync('src/editor/main.tsx') ? [{ entryPoints: ['src/editor/main.tsx'], outdir: `${OUT}/editor`, entryNames: 'editor', chunkNames: 'chunks/[name]-[hash]', splitting: true, format: 'esm', jsx: 'automatic', jsxImportSource: 'preact', external: ['../fonts/*'] }] : []),
-  ...(PUBLISH && existsSync('src/cli/validate.ts') ? [{ entryPoints: ['src/cli/validate.ts'], outfile: 'skills/agentic-engine/scripts/validate.mjs', format: 'esm', platform: 'node', minify: false, banner: { js: '// Built from src/cli/validate.ts in the agentic-engine repository. Edit that file, then run `npm run build`.' } }] : []),
+  ...(PUBLISH ? ['validate', 'standalone'].map((n) => ({ entryPoints: [`src/cli/${n}.ts`], outfile: `skills/agentic-engine/scripts/${n}.mjs`, format: 'esm', platform: 'node', minify: false, banner: { js: `// Built from src/cli/${n}.ts in the agentic-engine repository. Edit that file, then run \`npm run build\`.` } })) : []),
 ];
 
 async function copyStatic() {

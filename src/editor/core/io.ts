@@ -1,10 +1,11 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { ed, store } from './editor.ts';
 import { Project, baseName, extOf, isTextFile, mimeOf, type FileEntry } from './project.ts';
-import { asset, cssUrls, dataUrl, siteBase, toBase64 } from './page.ts';
-import { RUNTIME, THREE_VERSION } from './templates.ts';
-import { bundleModules, type BundleInput } from './bundle.ts';
-import { applyEdits, getAttr, isJsScript, isModuleScript, parseHtml, encodeAttr, type TextEdit } from '../../shared/markup.ts';
+import { asset, siteBase } from './page.ts';
+import { dataUrl, toBase64 } from './embed.ts';
+import { standalone } from './standalone.ts';
+import { RUNTIME } from './templates.ts';
+import { encodeAttr, parseHtml } from '../../shared/markup.ts';
 import { usesThree } from '../../shared/validate.ts';
 import { confirm } from '../ui/overlay.tsx';
 import { edit } from './commands.ts';
@@ -277,38 +278,7 @@ export type ExportKind = 'html' | 'standalone' | 'zip' | 'glb';
 export function linkedHtml(): string { const p = ed.project; return (ed.backend as any)?.exported?.() ?? p.mainText.split(siteBase + 'runtime/1/').join(RUNTIME); }
 
 /** One file that needs nothing else: no network, no folder. */
-export async function standaloneHtml(): Promise<string> {
-  const p = ed.project, text = linkedHtml(), html = parseHtml(text), edits: TextEdit[] = [], native = html.scenes.length > 0;
-  let map: Record<string, string> = {};
-  try { if (html.importMap) map = JSON.parse(text.slice(html.importMap.textStart, html.importMap.textEnd)).imports ?? {}; } catch { /* reported by the validator */ }
-  const base = p.origin.kind === 'url' ? p.origin.label : 'https://project.invalid/' + p.main;
-  const fetchText = async (u: string): Promise<string> => { const r = await fetch(u).catch(() => null); if (!r?.ok) throw new Error(`${u} couldn't be downloaded.`); return r.text(); };
-  const ours = (u: string): FileEntry | null => (u.startsWith('https://project.invalid/') ? p.files.get(decodeURIComponent(u.slice(24))) ?? null : null);
-  const load = async (u: string): Promise<string> => { const f = ours(u); if (f?.text !== null && f) return f.text!; if (u.startsWith(RUNTIME)) return asset('runtime/1/' + u.slice(RUNTIME.length)); return fetchText(u); };
-  const resolve = (spec: string, from: string): string | null => { if (/^\.{0,2}\//.test(spec)) { const u = new URL(spec, from).href; return map[u] ?? u; } if (/^https?:/.test(spec)) return spec; if (map[spec]) return new URL(map[spec], base).href; const k = Object.keys(map).filter((x) => x.endsWith('/') && spec.startsWith(x)).sort((a, b) => b.length - a.length)[0]; if (k) return new URL(map[k] + spec.slice(k.length), base).href; return spec === 'three' ? `https://cdn.jsdelivr.net/npm/three@${THREE_VERSION}/build/three.module.js` : null; };
-  const esc = (s: string) => s.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
-
-  const modules = html.scripts.filter(isModuleScript), entries: BundleInput[] = [];
-  for (let i = 0; i < modules.length; i++) { const m = modules[i], src = getAttr(m, 'src'); if (src) { const u = resolve(src, base) ?? new URL(src, base).href; if (native && /agentic-engine(\.min)?\.js$/.test(u)) continue; entries.push({ url: u, code: await load(u) }); } else entries.push({ url: `${base}#script${i}`, code: text.slice(m.textStart, m.textEnd) }); }
-  if (entries.length) {
-    const code = await bundleModules(entries, { resolve, load, globals: native ? { 'agentic-engine': 'AgenticEngine', three: 'AgenticEngine.THREE' } : {} });
-    const last = modules[modules.length - 1];
-    for (const m of modules) edits.push({ from: m.start, to: m.end, insert: m === last ? `<script type="module">\n${esc(code)}\n</script>` : '' });
-  } else for (const m of modules) edits.push({ from: m.start, to: m.end, insert: '' });
-  if (html.importMap) edits.push({ from: html.importMap.start, to: html.importMap.end, insert: '' });
-
-  // Other files the page points at.
-  const embedded: Record<string, any> = {};
-  for (const f of p.files.values()) if (f.path !== p.main && !/\.(html?|md)$/i.test(f.path) && !(f.text !== null && /\.m?js$/.test(f.path) && entries.some((e) => ours(e.url) === f))) embedded[f.path] = f.bytes ? { m: f.mime, b: toBase64(f.bytes) } : { m: f.mime, t: f.text };
-  for (const t of html.tags) {
-    if (t.tag === 'script' && !isModuleScript(t) && isJsScript(t) && getAttr(t, 'src')) { const u = new URL(getAttr(t, 'src')!, base).href; edits.push({ from: t.start, to: t.end, insert: `<script>\n${esc(await load(u))}\n</script>` }); } else if (t.tag === 'link' && /stylesheet/i.test(getAttr(t, 'rel') ?? '') && getAttr(t, 'href')) { const f = p.find(getAttr(t, 'href')!); if (f?.text !== null && f) edits.push({ from: t.start, to: t.end, insert: `<style>\n${cssUrls(f.text!, p, f.path)}\n</style>` }); else { const u = new URL(getAttr(t, 'href')!, base).href; const c = await fetchText(u).catch(() => null); if (c) edits.push({ from: t.start, to: t.end, insert: `<style>\n${c}\n</style>` }); } } else if (['img', 'audio', 'video', 'source'].includes(t.tag)) { const a = t.attrs.find((x) => x.name === 'src'), f = a && p.find(a.value); if (a && f) edits.push({ from: a.valueStart, to: a.valueEnd, insert: dataUrl(f.mime, f.bytes ?? f.text ?? '') }); }
-  }
-  const head: string[] = [];
-  if (Object.keys(embedded).length) head.push(`<script>window.__AE_FILES__=${JSON.stringify(embedded).replace(/</g, '\\u003c')};${esc((await asset('editor/files.js')).trim())}</script>`);
-  if (native) { head.push(`<script>${esc((await asset('runtime/1/standalone.js')).trim())}</script>`); if (/<(Rigidbody|\w*Collider|CharacterController|\w*Joint)\b/.test(text)) head.push(`<script>${esc((await asset('runtime/1/standalone-physics.js')).trim())}</script>`); }
-  if (head.length) { const at = html.head ? html.head.openEnd : html.html ? html.html.openEnd : 0; edits.push({ from: at, to: at, insert: '\n' + head.join('\n') }); }
-  return applyEdits(text, edits);
-}
+export const standaloneHtml = (): Promise<string> => standalone(ed.project, linkedHtml(), { asset, fetchText: async (u) => { const r = await fetch(u).catch(() => null); if (!r?.ok) throw new Error(`${u} couldn't be downloaded.`); return r.text(); } });
 
 /** The scene as a glTF file, which Unity, Blender and most 3D tools can import. */
 export async function sceneGlb(): Promise<ArrayBuffer> {

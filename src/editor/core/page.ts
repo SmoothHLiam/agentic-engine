@@ -2,6 +2,7 @@ import { getAttr, isJsScript, parseHtml, applyEdits, type TextEdit } from '../..
 import type { Project } from './project.ts';
 import { RUNTIME } from './templates.ts';
 import { analyzeImports } from './bundle.ts';
+import { cssUrls, dataUrl, toBase64 } from './embed.ts';
 import type { VFile } from '../../bridge/vfs.ts';
 
 /** Folder this editor is served from. Its own copy of the engine is used while editing. */
@@ -12,8 +13,6 @@ const texts = new Map<string, Promise<string>>();
 /** One of the editor's own files, as text. */
 export const asset = (path: string): Promise<string> => { let t = texts.get(path); if (!t) { t = fetch(siteBase + path).then((r) => { if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.text(); }); t.catch(() => texts.delete(path)); texts.set(path, t); } return t; };
 
-export const toBase64 = (b: Uint8Array): string => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-export const dataUrl = (mime: string, body: Uint8Array | string): string => `data:${mime};base64,${toBase64(typeof body === 'string' ? new TextEncoder().encode(body) : body)}`;
 const rel = (from: string, to: string): string => { const a = from.split('/').slice(0, -1), b = to.split('/'); while (a.length && b.length > 1 && a[0] === b[0]) { a.shift(); b.shift(); } return '../'.repeat(a.length) + b.join('/'); };
 
 export interface PageOptions { mode: 'play' | 'preview'; kind: 'native' | 'live' | 'other'; muted: boolean; scene?: string; storage: Record<string, string>; live?: any }
@@ -70,9 +69,4 @@ export async function buildPage(p: Project, o: PageOptions): Promise<string> {
 function absoluteImports(code: string, self: string): string {
   const e = analyzeImports(code).filter((i) => /^\.{0,2}\//.test(i.spec)).map((i) => ({ from: i.from, to: i.to, insert: JSON.stringify(new URL(i.spec, self).href) }));
   return e.length ? applyEdits(code, e) : code;
-}
-/** Points url() in a stylesheet at the project's files. */
-export function cssUrls(css: string, p: Project, path: string): string {
-  const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
-  return css.replace(/url\((['"]?)(?!data:|https?:|#)([^'")]+)\1\)/g, (m, _q, u) => { const f = p.files.get(new URL(dir + u.split(/[?#]/)[0], 'http://x/').pathname.slice(1)); return f ? `url(${dataUrl(f.mime, f.bytes ?? f.text ?? '')})` : m; });
 }
