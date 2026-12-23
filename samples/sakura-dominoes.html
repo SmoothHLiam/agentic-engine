@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sakura Dominoes</title>
+<meta name="description" content="A spiral of dominoes that plays an old song about cherry blossom as it falls.">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://smoothhliam.github.io/agentic-engine/runtime/1/three.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+    "agentic-engine": "https://smoothhliam.github.io/agentic-engine/runtime/1/agentic-engine.js"
+  }
+}
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e9dccb; }
+  #hint { position: fixed; left: 0; right: 0; bottom: max(26px, env(safe-area-inset-bottom)); text-align: center; pointer-events: none; font: 600 17px/1.4 Georgia, "Noto Serif", serif; color: #4a2f35; transition: opacity .5s; }
+  #hint.off { opacity: 0; }
+</style>
+</head>
+<body>
+<div id="hint">Push the gold domino. Drag to look around.</div>
+
+<script type="text/ae-scene">
+<scene name="Tatami Room">
+  <!-- Gravity is weak so the dominoes fall in time with the song. -->
+  <settings skybox="gradient" skyColor="#F3E3D3" horizonColor="#EBCFC4" groundColor="#C9AE93" ambientMode="skybox" ambientIntensity="0.9" fog="linear" fogColor="#EBD6C6" fogStart="22" fogEnd="60" gravity="0 -2.2 0" shadowDistance="26"/>
+
+  <assets>
+    <texture name="Straw" pattern="stripes" colorA="#A89A68" colorB="#9A8B58" count="28"/>
+    <texture name="Bark" pattern="noise" colorA="#5A4238" colorB="#3D2C27" count="6"/>
+    <material name="Tatami" map="Straw" tiling="3 3" smoothness="0.1"/>
+    <material name="Border" color="#3E4A3F" smoothness="0.2"/>
+    <material name="Wood" color="#6F4B34" smoothness="0.35"/>
+    <material name="Bark" map="Bark" smoothness="0.1"/>
+    <material name="Gold" color="#E0A93B" metallic="0.55" smoothness="0.65"/>
+    <material name="Plum" color="#8E4162" smoothness="0.5"/>
+    <material name="Rose" color="#D4637F" smoothness="0.5"/>
+    <material name="Blossom" color="#F3B3C2" smoothness="0.5"/>
+    <material name="Willow" color="#A9B665" smoothness="0.5"/>
+    <material name="Moss" color="#5F7F5A" smoothness="0.5"/>
+    <material name="Birch" color="#EFE3D0" smoothness="0.5"/>
+    <physicMaterial name="Smooth" friction="0.25" bounciness="0.05" frictionCombine="minimum"/>
+    <audio name="Koto" synth="pluck"/>
+    <audio name="Clack" synth="click" frequency="0.7" length="1.4"/>
+
+    <prefab name="Domino">
+      <object name="Domino" scale="0.16 1.1 0.56">
+        <MeshFilter mesh="roundedCube" radius="0.06"/>
+        <MeshRenderer material="Birch"/>
+        <Rigidbody mass="1" collisionDetection="continuous"/>
+        <BoxCollider material="Smooth"/>
+        <AudioSource clip="Koto" playOnAwake="false" volume="0.8"/>
+        <Note/>
+      </object>
+    </prefab>
+    <prefab name="Mat">
+      <object name="Mat" scale="4 0.1 4"><MeshFilter mesh="cube"/><MeshRenderer material="Tatami"/></object>
+    </prefab>
+  </assets>
+
+  <object name="Main Camera" tag="MainCamera" position="0 8.2 15" rotation="-26 0 0">
+    <Camera fieldOfView="40"/>
+    <AudioListener/>
+    <OrbitCamera target="Middle" minDistance="6" maxDistance="24" minPitch="8" maxPitch="88"/>
+    <PostProcessing bloom="0.15" vignette="0.25" saturation="0.05"/>
+  </object>
+  <object name="Middle" position="0 0 0"/>
+  <object name="Afternoon Sun" rotation="-46 38 0"><Light type="directional" color="#FFE6C8" intensity="1.1" shadows="soft"/></object>
+
+  <object name="Room">
+    <object name="Floor" position="0 -0.5 0"><BoxCollider size="60 1 60" material="Smooth"/></object>
+    <object name="Mats">
+      <object prefab="Mat" name="Mat Left Back" position="-4.04 -0.05 -4.04" scale="8 0.1 8"/>
+      <object prefab="Mat" name="Mat Left Front" position="-4.04 -0.05 4.04" scale="8 0.1 8"/>
+      <object prefab="Mat" name="Mat Right Back" position="4.04 -0.05 -4.04" scale="8 0.1 8"/>
+      <object prefab="Mat" name="Mat Right Front" position="4.04 -0.05 4.04" scale="8 0.1 8"/>
+    </object>
+    <object name="Boards" position="0 -0.12 0" scale="40 0.1 40"><MeshFilter mesh="cube"/><MeshRenderer material="Wood"/></object>
+  </object>
+
+  <object name="Cherry Tree" position="-7.5 0 -9.5">
+    <object name="Trunk" position="0 2 0" rotation="0 0 -8" scale="0.8 2.4 0.8"><MeshFilter mesh="cylinder" segments="9"/><MeshRenderer material="Bark"/></object>
+    <object name="Branch" position="1.5 4.6 0.3" rotation="0 0 -58" scale="0.36 1.7 0.36"><MeshFilter mesh="cylinder" segments="8"/><MeshRenderer material="Bark"/></object>
+    <object name="Crown 1" position="-0.6 6 0" scale="5 3.6 4.6"><MeshFilter mesh="icosphere" segments="2"/><MeshRenderer material="Blossom"/></object>
+    <object name="Crown 2" position="2.6 5.6 0.8" scale="3.8 2.8 3.6"><MeshFilter mesh="icosphere" segments="2"/><MeshRenderer material="Blossom"/></object>
+    <object name="Crown 3" position="0.8 7.6 -0.6" scale="3.6 2.6 3.4"><MeshFilter mesh="icosphere" segments="2"/><MeshRenderer material="Rose"/></object>
+    <object name="Petals" position="3 7 2"><ParticleSystem prewarm="true" startLifetime="9..14" startSpeed="0.2..0.6" startSize="0.1..0.18" startRotation="0..360" startColor="#F7C6D2..#EFA0B4" gravityModifier="0.045" rateOverTime="7" shape="box" boxSize="9 1 7" rotationOverLifetime="-90..90" noise="0.6" colorOverLifetime="0: #FFFFFF00; 0.08: #FFFFFF; 0.9: #FFFFFF; 1: #FFFFFF00"/></object>
+  </object>
+
+  <!-- One domino for each beat. Duplicate one and drag it to make the song longer. -->
+  <object name="Song">
+    <object prefab="Domino" name="Domino 1" position="1.24 0.55 0.85" rotation="0 -111.64 0"><MeshRenderer material="Gold"/><Note pitch="A4"/><Push/></object>
+    <object prefab="Domino" name="Domino 2" position="0.9 0.55 1.37" rotation="0 -134.93 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 3" position="0.39 0.55 1.71" rotation="0 -156.3 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 4" position="-0.21 0.55 1.86" rotation="0 -176.14 0"><MeshRenderer material="Birch"/></object>
+    <object prefab="Domino" name="Domino 5" position="-0.82 0.55 1.8" rotation="0 165.24 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 6" position="-1.38 0.55 1.56" rotation="0 147.66 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 7" position="-1.85 0.55 1.16" rotation="0 130.95 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 8" position="-2.18 0.55 0.64" rotation="0 115 0"><MeshRenderer material="Birch"/></object>
+    <object prefab="Domino" name="Domino 9" position="-2.36 0.55 0.06" rotation="0 99.71 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 10" position="-2.38 0.55 -0.55" rotation="0 85 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 11" position="-2.26 0.55 -1.14" rotation="0 70.82 0"><Note pitch="C5"/><MeshRenderer material="Blossom"/></object>
+    <object prefab="Domino" name="Domino 12" position="-1.99 0.55 -1.69" rotation="0 57.1 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 13" position="-1.6 0.55 -2.16" rotation="0 43.82 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 14" position="-1.12 0.55 -2.52" rotation="0 30.92 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 15" position="-0.57 0.55 -2.78" rotation="0 18.38 0"><Note pitch="F4"/><MeshRenderer material="Willow"/></object>
+    <object prefab="Domino" name="Domino 16" position="0.03 0.55 -2.91" rotation="0 6.17 0"><MeshRenderer material="Birch"/></object>
+    <object prefab="Domino" name="Domino 17" position="0.63 0.55 -2.91" rotation="0 -5.74 0"><Note pitch="E4"/><MeshRenderer material="Moss"/></object>
+    <object prefab="Domino" name="Domino 18" position="1.23 0.55 -2.79" rotation="0 -17.36 0"><Note pitch="C4"/><MeshRenderer material="Blossom"/></object>
+    <object prefab="Domino" name="Domino 19" position="1.78 0.55 -2.55" rotation="0 -28.73 0"><Note pitch="E4"/><MeshRenderer material="Moss"/></object>
+    <object prefab="Domino" name="Domino 20" position="2.28 0.55 -2.21" rotation="0 -39.84 0"><Note pitch="F4"/><MeshRenderer material="Willow"/></object>
+    <object prefab="Domino" name="Domino 21" position="2.71 0.55 -1.78" rotation="0 -50.73 0"><Note pitch="E4"/><MeshRenderer material="Moss"/></object>
+    <object prefab="Domino" name="Domino 22" position="3.05 0.55 -1.28" rotation="0 -61.4 0"><Note pitch="C4"/><MeshRenderer material="Blossom"/></object>
+    <object prefab="Domino" name="Domino 23" position="3.28 0.55 -0.72" rotation="0 -71.86 0"><Note pitch="B3"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 24" position="3.42 0.55 -0.13" rotation="0 -82.14 0"><MeshRenderer material="Birch"/></object>
+    <object prefab="Domino" name="Domino 25" position="3.45 0.55 0.47" rotation="0 -92.22 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 26" position="3.37 0.55 1.07" rotation="0 -102.14 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 27" position="3.2 0.55 1.65" rotation="0 -111.89 0"><Note pitch="C5"/><MeshRenderer material="Blossom"/></object>
+    <object prefab="Domino" name="Domino 28" position="2.93 0.55 2.19" rotation="0 -121.49 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 29" position="2.57 0.55 2.68" rotation="0 -130.93 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 30" position="2.14 0.55 3.1" rotation="0 -140.23 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 31" position="1.64 0.55 3.45" rotation="0 -149.4 0"><Note pitch="F4"/><MeshRenderer material="Willow"/></object>
+    <object prefab="Domino" name="Domino 32" position="1.1 0.55 3.71" rotation="0 -158.44 0"><MeshRenderer material="Birch"/></object>
+    <object prefab="Domino" name="Domino 33" position="0.53 0.55 3.89" rotation="0 -167.35 0"><Note pitch="E4"/><MeshRenderer material="Moss"/></object>
+    <object prefab="Domino" name="Domino 34" position="-0.07 0.55 3.98" rotation="0 -176.14 0"><Note pitch="C4"/><MeshRenderer material="Blossom"/></object>
+    <object prefab="Domino" name="Domino 35" position="-0.67 0.55 3.97" rotation="0 175.19 0"><Note pitch="E4"/><MeshRenderer material="Moss"/></object>
+    <object prefab="Domino" name="Domino 36" position="-1.27 0.55 3.88" rotation="0 166.62 0"><Note pitch="F4"/><MeshRenderer material="Willow"/></object>
+    <object prefab="Domino" name="Domino 37" position="-1.84 0.55 3.69" rotation="0 158.16 0"><Note pitch="E4"/><MeshRenderer material="Moss"/></object>
+    <object prefab="Domino" name="Domino 38" position="-2.39 0.55 3.43" rotation="0 149.81 0"><Note pitch="C4"/><MeshRenderer material="Blossom"/></object>
+    <object prefab="Domino" name="Domino 39" position="-2.88 0.55 3.09" rotation="0 141.55 0"><Note pitch="B3"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 40" position="-3.33 0.55 2.68" rotation="0 133.39 0"><MeshRenderer material="Birch"/></object>
+    <object prefab="Domino" name="Domino 41" position="-3.71 0.55 2.21" rotation="0 125.32 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 42" position="-4.02 0.55 1.7" rotation="0 117.35 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 43" position="-4.26 0.55 1.15" rotation="0 109.45 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 44" position="-4.43 0.55 0.57" rotation="0 101.64 0"><MeshRenderer material="Birch"/></object>
+    <object prefab="Domino" name="Domino 45" position="-4.51 0.55 -0.03" rotation="0 93.92 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 46" position="-4.51 0.55 -0.63" rotation="0 86.27 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 47" position="-4.43 0.55 -1.23" rotation="0 78.7 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 48" position="-4.27 0.55 -1.81" rotation="0 71.2 0"><MeshRenderer material="Birch"/></object>
+    <object prefab="Domino" name="Domino 49" position="-4.04 0.55 -2.37" rotation="0 63.77 0"><Note pitch="E4"/><MeshRenderer material="Moss"/></object>
+    <object prefab="Domino" name="Domino 50" position="-3.74 0.55 -2.89" rotation="0 56.41 0"><Note pitch="F4"/><MeshRenderer material="Willow"/></object>
+    <object prefab="Domino" name="Domino 51" position="-3.38 0.55 -3.37" rotation="0 49.12 0"><Note pitch="B4"/><MeshRenderer material="Rose"/></object>
+    <object prefab="Domino" name="Domino 52" position="-2.95 0.55 -3.8" rotation="0 41.9 0"><Note pitch="A4"/><MeshRenderer material="Plum"/></object>
+    <object prefab="Domino" name="Domino 53" position="-2.48 0.55 -4.17" rotation="0 34.74 0"><Note pitch="F4"/><MeshRenderer material="Willow"/></object>
+    <object prefab="Domino" name="Domino 54" position="-1.97 0.55 -4.49" rotation="0 27.65 0"><Note pitch="E4"/><MeshRenderer material="Moss"/></object>
+    <object prefab="Domino" name="Domino 55" position="-1.42 0.55 -4.73" rotation="0 20.61 0"><MeshRenderer material="Birch"/></object>
+    <object prefab="Domino" name="Domino 56" position="-0.84 0.55 -4.91" rotation="0 13.63 0"><MeshRenderer material="Birch"/></object>
+  </object>
+</scene>
+</script>
+
+<script type="module">
+import { AudioSource, Behaviour, Input, Rigidbody, SceneManager, register } from 'agentic-engine';
+
+const hint = document.getElementById('hint'), STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const say = (text) => { hint.textContent = text; hint.classList.toggle('off', !text); };
+const touch = matchMedia('(pointer: coarse)').matches;
+let fallen = 0, total = 0;
+
+/** Plays a note once, when its domino tips over. */
+register(class Note extends Behaviour {
+  // [Tooltip("A note name such as A4 or C5. Empty stays silent")]
+  pitch = '';
+  // [Range(5, 60)]
+  // [Tooltip("Degrees of lean before the note sounds")]
+  lean = 16;
+
+  start() { total++; }
+  update() {
+    if (this.played || this.transform.up.y > Math.cos((this.lean * Math.PI) / 180)) return;
+    this.played = true;
+    if (++fallen === total) this.invoke(() => say(touch ? 'Tap the gold domino to stand them up again.' : 'Press R to stand them up again.'), 1.5);
+    const m = /^([A-G])(\d)$/.exec(this.pitch), sound = this.getComponent(AudioSource);
+    if (!m) { sound.playOneShot('Clack', 0.25); return; }
+    // The plucked string is tuned to D4.
+    sound.pitch = 2 ** ((STEPS[m[1]] - 2 + (Number(m[2]) - 4) * 12) / 12);
+    sound.play();
+  }
+});
+
+/** Tips its domino over when it is clicked or tapped. */
+register(class Push extends Behaviour {
+  force = 1.5;
+
+  awake() { fallen = total = 0; say('Push the gold domino. Drag to look around.'); }
+  onMouseDown() {
+    if (fallen) { if (fallen === total) SceneManager.reload(); return; }
+    const top = this.transform.position.clone();
+    top.y += 0.5;
+    this.getComponent(Rigidbody).addForceAtPosition(this.transform.right.multiplyScalar(this.force), top, 'impulse');
+    say('');
+  }
+  update() { if (Input.getKeyDown('r')) SceneManager.reload(); }
+});
+</script>
+</body>
+</html>

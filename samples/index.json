@@ -8,5 +8,15 @@
     "file": "nine-lanterns.html",
     "name": "Nine Lanterns",
     "about": "A small platform game. Wall-jump up an alley, light the lanterns, ring the bell."
+  },
+  {
+    "file": "sakura-dominoes.html",
+    "name": "Sakura Dominoes",
+    "about": "Physics. Push the first of 56 dominoes and they play a song as they fall."
+  },
+  {
+    "file": "campsite.html",
+    "name": "Campsite",
+    "about": "An ordinary three.js page, with no engine code in it. Edits change the numbers in its script."
   }
 ]

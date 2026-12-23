@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campsite</title>
+<meta name="description" content="A small camp by a lake at dusk, made with plain three.js.">
+<style>
+  body { margin: 0; overflow: hidden; background: #2b2140; }
+  canvas { display: block; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------- scene ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x5a4478);
+scene.fog = new THREE.Fog(0x8a6088, 20, 85);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(5.5, 3.4, 8.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.48;
+controls.minDistance = 4;
+controls.maxDistance = 30;
+
+// ---------- lights ----------
+const sky = new THREE.HemisphereLight(0xa894d8, 0x57453c, 2.6);
+scene.add(sky);
+
+const sunset = new THREE.DirectionalLight(0xff9a5c, 2.6);
+sunset.position.set(-14, 8, -6);
+sunset.castShadow = true;
+sunset.shadow.mapSize.set(2048, 2048);
+sunset.shadow.camera.left = sunset.shadow.camera.bottom = -16;
+sunset.shadow.camera.right = sunset.shadow.camera.top = 16;
+sunset.shadow.bias = -0.0005;
+scene.add(sunset);
+
+const fireLight = new THREE.PointLight(0xff8a3c, 30, 14);
+fireLight.position.set(0, 0.9, 0);
+fireLight.castShadow = true;
+fireLight.shadow.bias = -0.006;
+fireLight.shadow.normalBias = 0.06;
+scene.add(fireLight);
+
+// ---------- helpers ----------
+const mat = (color, options = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...options });
+
+function mesh(geometry, material, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geometry, material);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+
+// ---------- ground and lake ----------
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), mat(0x7b8650));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const lake = new THREE.Mesh(new THREE.CircleGeometry(9, 40), new THREE.MeshStandardMaterial({ color: 0x4a5f8f, roughness: 0.12, metalness: 0.35 }));
+lake.rotation.x = -Math.PI / 2;
+lake.position.set(-11, 0.02, -9);
+scene.add(lake);
+
+// ---------- tent ----------
+function createTent() {
+  const tent = new THREE.Group();
+  const cloth = mat(0xd9713c, { side: THREE.DoubleSide });
+  const roof = mesh(new THREE.ConeGeometry(1.9, 2.1, 4, 1, true), cloth, 0, 1.05, 0);
+  roof.rotation.y = Math.PI / 4;
+  roof.scale.z = 1.35;
+  const pole = mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), mat(0x5b4030), 0, 1.15, 0);
+  const rug = mesh(new THREE.BoxGeometry(2, 0.06, 2.6), mat(0x8b3a4a), 0, 0.03, 0.2);
+  tent.add(roof, pole, rug);
+  return tent;
+}
+const tent = createTent();
+tent.position.set(-3.4, 0, -1.2);
+tent.rotation.y = 0.7;
+scene.add(tent);
+
+// ---------- campfire ----------
+const fire = new THREE.Group();
+scene.add(fire);
+for (let i = 0; i < 9; i++) {
+  const a = (i / 9) * Math.PI * 2;
+  fire.add(mesh(new THREE.DodecahedronGeometry(0.17), mat(0x77727c), Math.cos(a) * 0.62, 0.08, Math.sin(a) * 0.62));
+}
+for (let i = 0; i < 4; i++) {
+  const log = mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.95, 7), mat(0x4a3024), 0, 0.22, 0);
+  log.rotation.set(1.15, (i / 4) * Math.PI * 2, 0, 'YXZ');
+  fire.add(log);
+}
+const flames = [];
+for (const [radius, height, color] of [[0.3, 0.95, 0xff6a1f], [0.2, 0.72, 0xffa92e], [0.1, 0.45, 0xfff0a0]]) {
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 7), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88 }));
+  flame.position.y = 0.2 + height / 2;
+  fire.add(flame);
+  flames.push(flame);
+}
+
+// ---------- things around the fire ----------
+const seat = mesh(new THREE.CylinderGeometry(0.28, 0.28, 2.2, 10), mat(0x9a6b48), 1.5, 0.28, 1.4);
+seat.rotation.set(0, 0.75, Math.PI / 2);
+scene.add(seat);
+
+const kettle = mesh(new THREE.SphereGeometry(0.2, 12, 9), mat(0x3f6f7a, { roughness: 0.4, metalness: 0.5 }), 0.95, 0.2, -0.35);
+scene.add(kettle);
+
+const lantern = mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.3, 8), new THREE.MeshStandardMaterial({ color: 0xffe0a3, emissive: 0xffb347, emissiveIntensity: 1.4 }), -2.1, 0.15, 0.75);
+scene.add(lantern);
+
+const boat = new THREE.Group();
+const hull = mesh(new THREE.CapsuleGeometry(0.45, 1.7, 4, 10), mat(0xa8452f), 0, 0.12, 0);
+hull.rotation.z = Math.PI / 2;
+hull.scale.set(0.5, 1, 1);
+boat.add(hull);
+boat.position.set(-7.5, 0.1, -5.6);
+boat.rotation.y = 0.9;
+scene.add(boat);
+
+// ---------- trees ----------
+function addPine(x, z, size = 1) {
+  const pine = new THREE.Group();
+  pine.add(mesh(new THREE.CylinderGeometry(0.13, 0.2, 1.1, 7), mat(0x7a5238), 0, 0.55, 0));
+  for (let i = 0; i < 3; i++) pine.add(mesh(new THREE.ConeGeometry(1.15 - i * 0.28, 1.5, 8), mat(0x4f8263), 0, 1.6 + i * 0.85, 0));
+  pine.position.set(x, 0, z);
+  pine.scale.setScalar(size);
+  scene.add(pine);
+}
+addPine(4.5, -3.5, 1.2);
+addPine(6.2, -1.4, 0.9);
+addPine(3, -5.6, 1.5);
+addPine(-6.2, 2.6, 1.3);
+addPine(-5, 5, 0.8);
+addPine(8.5, 3.2, 1.4);
+addPine(0.5, -8, 1.7);
+
+// ---------- hills and stars ----------
+const HILLS = [[-22, -34, 13], [-4, -40, 18], [18, -36, 15], [34, -24, 12]];
+for (const [x, z, h] of HILLS) {
+  const hill = new THREE.Mesh(new THREE.ConeGeometry(h * 1.5, h, 7), mat(0x64508a));
+  hill.position.set(x, h / 2 - 1, z);
+  scene.add(hill);
+}
+const points = [];
+for (let i = 0; i < 260; i++) {
+  const a = Math.random() * Math.PI * 2, up = 0.25 + Math.random() * 1.2;
+  points.push(Math.cos(a) * Math.cos(up) * 90, Math.sin(up) * 90, Math.sin(a) * Math.cos(up) * 90);
+}
+const stars = new THREE.Points(
+  new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)),
+  new THREE.PointsMaterial({ color: 0xfff3dd, size: 0.5, fog: false })
+);
+scene.add(stars);
+
+// ---------- animation ----------
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  flames.forEach((flame, i) => {
+    flame.scale.y = 1 + Math.sin(t * (9 + i * 3) + i) * 0.16;
+    flame.rotation.y = t * (1 + i);
+  });
+  fireLight.intensity = 30 + Math.sin(t * 11) * 4 + Math.sin(t * 23) * 3;
+  boat.position.y = 0.1 + Math.sin(t * 1.3) * 0.04;
+  boat.rotation.z = Math.sin(t * 1.1) * 0.04;
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
