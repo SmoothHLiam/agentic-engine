@@ -85,6 +85,8 @@ console.assert = (ok: any, ...a: any[]) => { if (!ok) console.error('Assertion f
 console.clear = () => { real.clear(); post({ t: 'clear' }); };
 
 addEventListener('error', (e: any) => {
+  // Browsers report this when a page resizes something while handling a resize. Nothing is wrong.
+  if (/^ResizeObserver loop/.test(e.message ?? '')) { e.stopImmediatePropagation(); return; }
   const el = e.target as any;
   if (el && el !== window && (el.src || el.href)) { const u = el.src || el.href; post({ t: 'log', level: 'error', text: `Couldn't load ${el.tagName.toLowerCase()} ${u.startsWith('data:') ? '(embedded)' : u}`, stack: '' }); return; }
   post({ t: 'log', level: 'error', text: e.message || 'Script error', stack: trace(e.error?.stack) || (e.lineno ? `at about:srcdoc:${e.lineno}:${e.colno}` : '') });

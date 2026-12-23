@@ -80,13 +80,13 @@ export class SceneView {
     this.cam = this.persp;
     this.gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-      uniforms: { uStep: { value: 1 }, uMix: { value: 0 }, uCenter: { value: new V3() }, uFade: { value: 60 }, u2D: { value: 0 } },
+      uniforms: { uStep: { value: 1 }, uMix: { value: 0 }, uCenter: { value: new V3() }, uFade: { value: 60 }, u2D: { value: 0 }, uTone: { value: 0.62 } },
       vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `varying vec3 vW; uniform float uStep, uMix, uFade, u2D; uniform vec3 uCenter;
+      fragmentShader: `varying vec3 vW; uniform float uStep, uMix, uFade, u2D, uTone; uniform vec3 uCenter;
         float g(vec2 p, float s){ vec2 q = p / s, w = max(fwidth(q), vec2(1e-6)), a = abs(fract(q - .5) - .5) / w; float l = 1. - min(min(a.x, a.y), 1.); return l * clamp(1.4 - max(w.x, w.y) * 3., 0., 1.); }
         void main(){ vec2 p = u2D > .5 ? vW.xy : vW.xz; vec2 c = u2D > .5 ? uCenter.xy : uCenter.xz;
-          float a = max(g(p, uStep) * (1. - uMix) * .34, max(g(p, uStep * 10.) * mix(.62, .34, uMix), g(p, uStep * 100.) * .62));
-          a *= 1. - smoothstep(uFade * .25, uFade, length(p - c)); if (a < .004) discard; gl_FragColor = vec4(vec3(.62), a); }`,
+          float a = max(g(p, uStep) * (1. - uMix) * .22, max(g(p, uStep * 10.) * mix(.42, .22, uMix), g(p, uStep * 100.) * .42));
+          a *= 1. - smoothstep(uFade * .25, uFade, length(p - c)); if (a < .004) discard; gl_FragColor = vec4(vec3(uTone), a); }`,
     }));
     this.gridMesh.frustumCulled = false;
     this.overlayScene.add(this.gridMesh);
@@ -154,9 +154,12 @@ export class SceneView {
       o.updateWorldMatrix(true, false);
       const m = o.matrixWorld, pos = new V3().setFromMatrixPosition(m), f = new V3(0, 0, -1).transformDirection(m), box = new THREE.Box3();
       for (const n of b!.roots) { const x = b!.object3D(n.id); if (x && n.active) { const bb = boundsOf(x); if (!bb.isEmpty() && bb.getSize(new V3()).length() < 300) box.union(bb); } }
-      const c = box.isEmpty() ? new V3() : box.getCenter(new V3());
-      this.dist = THREE.MathUtils.clamp(c.clone().sub(pos).dot(f), 3, 60) * 1.15;
-      const back = pos.clone().addScaledVector(f, -this.dist * 0.13).add(new V3(0, this.dist * 0.06, 0));
+      const c = box.isEmpty() ? new V3() : box.getCenter(new V3()), seen: number[] = [], r = new V3(1, 0, 0).transformDirection(m), u = new V3(0, 1, 0).transformDirection(m), toC = c.clone().sub(pos).dot(f);
+      // How far away the subject is: sample the middle of the view and take the nearer third.
+      if (b!.byId.size < 3000) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 1; j++) { const d = f.clone().addScaledVector(r, i * 0.13).addScaledVector(u, j * 0.09).normalize(), h = new THREE.Raycaster(pos, d).intersectObjects(b!.scene.children, true).find((x) => (x.object as any).isMesh && x.object.name !== 'Skybox' && x.distance > 1); if (h) seen.push(h.distance); }
+      seen.sort((a, z) => a - z);
+      this.dist = THREE.MathUtils.clamp(seen[Math.floor(seen.length * 0.35)] ?? (toC > 1 ? toC : 10), 2, 40) * 1.12;
+      const back = pos.clone().addScaledVector(f, -this.dist * 0.16).add(new V3(0, this.dist * 0.04, 0));
       this.rot.setFromRotationMatrix(new THREE.Matrix4().lookAt(back, back.clone().add(f), new V3(0, 1, 0)));
       this.pivot.copy(back).addScaledVector(f, this.dist);
     } else { this.pivot.set(0, 0.5, 0); this.dist = 9; this.rot.setFromEuler(new THREE.Euler(-0.42, 0.62, 0, 'YXZ')); requestAnimationFrame(() => this.frame([])); }
@@ -247,7 +250,7 @@ export class SceneView {
     }
     // A hidden flag on nodes; three.js only knows "visible".
     const pp: any = world && this.fx && this.lighting && this.shading === 'shaded' ? [...world.cameras].map((c) => c.gameObject.getComponent('PostProcessing')).find((c: any) => c?._live) : null;
-    if (this.shading === 'wireframe') { scene.overrideMaterial = this.wireOnly; r.render(scene, this.cam); scene.overrideMaterial = null; this.after(); } else if (pp) { this.post ??= new PostPipeline(); this.post.render(r, scene, this.cam, { ...pp._values, vignette: 0, grain: 0, chromaticAberration: 0 }, 0, null, () => this.after()); } else {
+    if (this.shading === 'wireframe') { scene.overrideMaterial = this.wireOnly; r.render(scene, this.cam); scene.overrideMaterial = null; this.after(); } else if (pp) { this.post ??= new PostPipeline(); this.post.render(r, scene, this.cam, { ...pp._values, vignette: 0, grain: 0, chromaticAberration: 0 }, 0, null, () => this.after(true)); } else {
       r.render(scene, this.cam);
       if (this.shading === 'shadedWireframe') { const auto = r.autoClear, bg = scene.background; r.autoClear = false; scene.background = null; const sky = world?.sky.mesh.visible; if (world) world.sky.mesh.visible = false; scene.overrideMaterial = this.wireMat; r.render(scene, this.cam); scene.overrideMaterial = null; r.autoClear = auto; scene.background = bg; if (world) world.sky.mesh.visible = !!sky; }
       this.after();
@@ -260,9 +263,10 @@ export class SceneView {
   }
 
   /** Things that need the scene's depth: the grid. */
-  private after(): void {
+  private after(hdr = false): void {
     if (!this.grid) return;
-    const u = (this.gridMesh.material as THREE.ShaderMaterial).uniforms, r = this.renderer, base = ed.prefs.gridSize || 1;
+    const u = (this.gridMesh.material as THREE.ShaderMaterial).uniforms; u.uTone.value = hdr ? 0.2 : 0.62;
+    const r = this.renderer, base = ed.prefs.gridSize || 1;
     const lv = Math.log10(Math.max(0.01, this.dist / (14 * base))), lo = Math.floor(Math.max(0, lv)), size = Math.max(60, this.dist * 9);
     u.uStep.value = base * 10 ** lo; u.uMix.value = Math.min(1, Math.max(0, lv - lo) * 1.6); u.uFade.value = size * 0.5; u.u2D.value = this.is2D ? 1 : 0;
     const c = this.ortho && !this.is2D ? this.pivot : this.is2D ? this.pivot : this.cam.position;
