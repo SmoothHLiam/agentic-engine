@@ -4,11 +4,19 @@ import { Icon } from '../icons.tsx';
 import { openMenu } from '../overlay.tsx';
 import { useEd, hold } from '../hooks.ts';
 import { dock } from '../dock.tsx';
+import { build } from '../../core/page.ts';
 import { lineOffset } from '../../../shared/markup.ts';
 
 const H = 34;
 export function openLog(l: LogEntry): void { if (!l.at) return; const t = ed.project.text(l.at.path), o = lineOffset(t, l.at.line, l.at.col); dock.show('code'); ed.emit('reveal', { path: l.at.path, from: o, focus: true }); }
 export const counts = () => { const c = { log: 0, warn: 0, error: 0 }; for (const l of ed.logs) c[l.level]++; return c; };
+
+/** Everything in the list, and what it ran on. */
+async function copyAll(list: { l: LogEntry; n: number }[]): Promise<void> {
+  const seen = new Map<string, number>();
+  for (const { l, n } of list) { const t = `[${l.level}] ${l.text}${l.at ? ` (${l.at.path}:${l.at.line})` : ''}${l.stack ? '\n' + l.stack : ''}`; seen.set(t, (seen.get(t) ?? 0) + Math.max(1, n)); }
+  try { await navigator.clipboard.writeText([`Agentic Engine${build && `, build ${build.slice(3)}`}, ${navigator.userAgent}`, ...[...seen].map(([t, n]) => (n > 1 ? `${n} times: ` : '') + t)].join('\n\n')); ed.notify('Copied the messages'); } catch { ed.notify('The browser didn\'t allow copying. Select the text below the list instead.', 'warn'); }
+}
 
 export function ConsoleWindow() {
   useEd('console', 'prefs', 'project');
@@ -28,6 +36,7 @@ export function ConsoleWindow() {
   return <>
     <div class="tbar"><button onClick={() => ed.clearConsole()}>Clear</button><button aria-label="Clear options" onClick={(e) => openMenu([{ label: 'Clear on Play', checked: p.clearOnPlay, run: () => ed.pref('clearOnPlay', !p.clearOnPlay) }], e.currentTarget)}><Icon name="down" size={10} /></button>
       <button class={p.collapse ? 'on' : ''} aria-pressed={p.collapse} onClick={() => ed.pref('collapse', !p.collapse)}>Collapse</button><button class={p.errorPause ? 'on' : ''} aria-pressed={p.errorPause} title="Pause the game when an error happens" onClick={() => ed.pref('errorPause', !p.errorPause)}>Error Pause</button>
+      <button disabled={!list.length} title="Copy every message, ready to paste to Claude" onClick={() => void copyAll(list)}>Copy All</button>
       <span class="sp" /><label class="search" style={{ maxWidth: 260 }}><Icon name="search" size={12} /><input aria-label="Search the console" value={q} onInput={(e) => setQ(e.currentTarget.value)} onKeyDown={hold} /></label>{count('showLog', 'log', c.log, 'messages')}{count('showWarn', 'warn', c.warn, 'warnings')}{count('showError', 'error', c.error, 'errors')}</div>
     <div class="logs" ref={box} tabIndex={0} role="log" aria-label="Messages" onKeyDown={key} onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollTop + el.clientHeight > el.scrollHeight - 8; setScroll({ y: el.scrollTop, h: el.clientHeight }); }}>
       <div style={{ height: list.length * H }} />

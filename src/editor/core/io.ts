@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { ed, store } from './editor.ts';
 import { Project, baseName, extOf, isTextFile, mimeOf, type FileEntry } from './project.ts';
-import { asset, siteBase } from './page.ts';
+import { asset, build, siteBase } from './page.ts';
 import { dataUrl, toBase64 } from './embed.ts';
 import { standalone } from './standalone.ts';
 import { RUNTIME } from './templates.ts';
@@ -143,7 +143,7 @@ export async function openUrl(url: string, origin: Project['origin']['kind'] = '
 
 export const SAMPLES: { file: string; name: string; about: string }[] = [];
 export async function loadSampleList(): Promise<void> { try { SAMPLES.splice(0, 99, ...JSON.parse(await asset('samples/index.json'))); } catch { /* none published */ } }
-export const openSample = async (file: string): Promise<boolean> => { const r = await fetch(siteBase + 'samples/' + file); if (!r.ok) { ed.notify("That sample couldn't be loaded.", 'error'); return false; } return openHtml(file, await r.text(), { kind: 'sample', label: file }); };
+export const openSample = async (file: string): Promise<boolean> => { const r = await fetch(siteBase + 'samples/' + file + build); if (!r.ok) { ed.notify("That sample couldn't be loaded.", 'error'); return false; } return openHtml(file, await r.text(), { kind: 'sample', label: file }); };
 
 /** Everything the browser gives us from a drop, including folders. */
 export async function openDrop(d: DataTransfer): Promise<void> {

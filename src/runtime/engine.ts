@@ -34,7 +34,7 @@ let rapier: Promise<any> | null = null;
 export function loadPhysics(): Promise<any> {
   const g = globalThis as any;
   return (rapier ??= (async () => {
-    const mod = g.__AE_PHYSICS__ ?? (await import(/* @vite-ignore */ typeof __PHYSICS_URL__ === 'string' && __PHYSICS_URL__ ? __PHYSICS_URL__ : new URL('./physics.js', import.meta.url).href));
+    const mod = g.__AE_PHYSICS__ ?? (await import(/* @vite-ignore */ typeof __PHYSICS_URL__ === 'string' && __PHYSICS_URL__ ? __PHYSICS_URL__ : new URL('./physics.js' + new URL(import.meta.url).search, import.meta.url).href));
     return mod.ready ? await mod.ready() : mod;
   })());
 }

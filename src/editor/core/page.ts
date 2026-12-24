@@ -7,11 +7,13 @@ import type { VFile } from '../../bridge/vfs.ts';
 
 /** Folder this editor is served from. Its own copy of the engine is used while editing. */
 export const siteBase = new URL('.', location.href).href;
+/** "?v=…" of the build this is. It goes on every file asked for, so a browser never mixes in one it kept from an older build. */
+export const build = new URL(import.meta.url).search;
 export const BASE = 'https://project.invalid/';
 
 const texts = new Map<string, Promise<string>>();
 /** One of the editor's own files, as text. */
-export const asset = (path: string): Promise<string> => { let t = texts.get(path); if (!t) { t = fetch(siteBase + path).then((r) => { if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.text(); }); t.catch(() => texts.delete(path)); texts.set(path, t); } return t; };
+export const asset = (path: string): Promise<string> => { let t = texts.get(path); if (!t) { t = fetch(siteBase + path + build).then((r) => { if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.text(); }); t.catch(() => texts.delete(path)); texts.set(path, t); } return t; };
 
 const rel = (from: string, to: string): string => { const a = from.split('/').slice(0, -1), b = to.split('/'); while (a.length && b.length > 1 && a[0] === b[0]) { a.shift(); b.shift(); } return '../'.repeat(a.length) + b.join('/'); };
 
@@ -53,7 +55,7 @@ export async function buildPage(p: Project, o: PageOptions): Promise<string> {
     let json: any = { imports: {} };
     try { if (html.importMap) json = JSON.parse(text.slice(html.importMap.textStart, html.importMap.textEnd)); } catch { /* reported by the validator */ }
     json.imports ??= {};
-    if (o.kind === 'native') { for (const [k, v] of Object.entries<string>(json.imports)) if (v.startsWith(RUNTIME)) json.imports[k] = siteBase + 'runtime/1/' + v.slice(RUNTIME.length); }
+    if (o.kind === 'native') { for (const [k, v] of Object.entries<string>(json.imports)) if (v.startsWith(RUNTIME)) json.imports[k] = siteBase + 'runtime/1/' + v.slice(RUNTIME.length) + build; }
     for (const [k, v] of Object.entries<string>(json.imports)) if (/^\.{0,2}\//.test(v)) { const u = new URL(v, base).href; json.imports[k] = map[u] ?? u; }
     Object.assign(json.imports, map);
     if (html.importMap) edits.push({ from: html.importMap.textStart, to: html.importMap.textEnd, insert: inline(json) + '\n'.repeat(text.slice(html.importMap.textStart, html.importMap.textEnd).split('\n').length - 1) });

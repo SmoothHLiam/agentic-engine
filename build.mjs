@@ -6,6 +6,7 @@ import { cp, mkdir, readFile, rm, writeFile, readdir, stat } from 'node:fs/promi
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 /** AE_OUT builds a second copy somewhere else, for testing a change beside the published site. */
@@ -76,6 +77,14 @@ async function licences(results) {
 // Rapier's package names its licence without including it. TypeScript carries the same Apache text.
 const missing = (n) => { throw new Error(`${n} has no licence file. Add its text to licences() in build.mjs.`); };
 
+/** Browsers keep files for a while. A new address for each build makes them fetch it. */
+async function stamp() {
+  const h = createHash('sha256');
+  for (const d of [`${OUT}/editor`, RUNTIME, `${OUT}/samples`]) for (const f of (await readdir(d, { recursive: true })).sort()) { const p = path.join(d, f); if ((await stat(p)).isFile()) h.update(f).update(readFileSync(p)); }
+  const v = h.digest('hex').slice(0, 8), html = readFileSync(`${OUT}/index.html`, 'utf8');
+  await writeFile(`${OUT}/index.html`, html.replace('"editor/editor.css"', `"editor/editor.css?v=${v}"`).replace('"editor/editor.js"', `"editor/editor.js?v=${v}"`));
+}
+
 async function sizes() {
   for (const d of [RUNTIME, `${OUT}/editor`]) {
     if (!existsSync(d)) continue;
@@ -105,6 +114,7 @@ if (dev) {
 } else {
   await licences(await Promise.all(jobs.map((j) => esbuild.build({ ...base, ...j }))));
   if (PUBLISH && existsSync('src/cli/docs.ts')) { await esbuild.build({ ...base, entryPoints: ['src/cli/docs.ts'], outfile: 'node_modules/.cache/ae-docs.mjs', format: 'esm', platform: 'node', minify: false }); await (await import(path.resolve('node_modules/.cache/ae-docs.mjs'))).default(); }
+  await stamp();
   await sizes();
 }
 if (args.has('--serve')) serve(Number(process.env.PORT) || 5173);

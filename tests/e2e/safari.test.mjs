@@ -21,6 +21,9 @@ test('a browser that refuses controllers in frames still plays, and errors say w
   const frame = page.frames().find((f) => f !== page.mainFrame());
   await frame.evaluate(() => { requestAnimationFrame(() => { throw new TypeError('the real reason'); }); }); await page.waitForTimeout(500);
   assert.deepEqual(await page.evaluate(() => ed.logs.map((l) => l.text)), ['TypeError: the real reason'], 'once, in full');
+  // Nothing may come from an older build that the browser kept.
+  const own = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.startsWith(location.origin) && !/fonts|icon|chunks/.test(n))), inner = await frame.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /runtime/.test(n)));
+  assert.ok(own.length > 2 && inner.length > 1); assert.deepEqual([...own, ...inner].filter((n) => !/\?v=\w{8}$/.test(n)), []);
 });
 
 describe('WebKit', { skip: !has && 'WebKitWebDriver is not installed' }, () => {
