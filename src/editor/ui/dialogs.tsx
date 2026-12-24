@@ -27,7 +27,7 @@ const EXPORTS: { id: ExportKind; label: string; icon: string; about: string }[] 
   { id: 'html', label: 'HTML', icon: 'html', about: 'The page as you see it in the HTML window. Small, readable, and loads the engine from the web.' },
   { id: 'standalone', label: 'Standalone HTML', icon: 'maximize', about: 'One file with everything inside. Works offline, from a double-click, and on sites that block outside scripts.' },
   { id: 'zip', label: 'ZIP', icon: 'folder', about: 'The whole project folder, for a web host or itch.io.' },
-  { id: 'glb', label: 'glTF (.glb)', icon: 'model', about: 'The models, materials and lights, to import into Unity or Blender. Scripts and physics stay behind.' },
+  { id: 'glb', label: 'glTF (.glb)', icon: 'model', about: 'The models, materials and lights, for Blender, or for Unity with its glTFast package. Scripts, particles and physics stay behind.' },
 ];
 export function buildSettings(first: ExportKind = 'html'): void { openDialog({ title: 'Build Settings', body: (close) => <Build close={close} first={first} /> }); }
 function Build({ close, first }: { close(): void; first: ExportKind }) {

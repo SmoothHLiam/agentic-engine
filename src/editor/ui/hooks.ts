@@ -1,10 +1,11 @@
-import { useEffect, useReducer, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useReducer, useRef } from 'preact/hooks';
 import { ed } from '../core/editor.ts';
 
 /** Re-renders the component when any of these editor events happen. */
 export function useEd(...events: Parameters<typeof ed.on>[0][]): typeof ed {
   const [, bump] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => { const off = events.map((e) => ed.on(e, () => bump(0))); return () => off.forEach((f) => f()); }, []);
+  // Listens as soon as it is on screen. A moment later, Safari may already have opened the first page.
+  useLayoutEffect(() => { const off = events.map((e) => ed.on(e, () => bump(0))); return () => off.forEach((f) => f()); }, []);
   return ed;
 }
 

@@ -126,7 +126,7 @@ They may have spent an hour placing things. Rewriting the file, or "cleaning it 
 - **When your machine isn't theirs** (Claude Code on the web, a remote server): they can't reach that address. Give them the file instead, as an attachment if you can send one or else by its full path, and point them to https://smoothhliam.github.io/agentic-engine/, where they can drop it in. If the file is in a public repository, `https://smoothhliam.github.io/agentic-engine/?src=<raw address of the file>` opens it directly.
 - **When it has to work entirely by itself** (offline, from a double-click, or on a site that blocks outside scripts): `node scripts/standalone.mjs page.html` writes a copy with the engine inside. The copy is for viewing. Keep editing the original, which stays small and readable.
 
-The same exports are in the editor under File > Build Settings: the HTML itself, a standalone HTML that works offline, a ZIP for web hosts, or a .glb for Unity and Blender.
+The same exports are in the editor under File > Build Settings: the HTML itself, a standalone HTML that works offline, a ZIP for web hosts, or a .glb of the models, materials and lights, for Blender or for Unity with its glTFast package.
 
 ## Reference
 

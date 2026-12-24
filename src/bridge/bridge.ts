@@ -27,8 +27,8 @@ const later = window.setTimeout.bind(window), every = window.setInterval.bind(wi
 /** While timers are stopped, what they would have run waits here. */
 const due = new Map<number, () => void>();
 let timersHeld = false;
-window.setTimeout = ((f: any, ms?: number, ...a: any[]) => { if (typeof f !== 'function') return later(f, ms); const id: number = later(() => { if (timersHeld) due.set(id, () => f(...a)); else f(...a); }, ms); return id; }) as any;
-window.setInterval = ((f: any, ms?: number, ...a: any[]) => (typeof f === 'function' ? every(() => { if (!timersHeld) f(...a); }, ms) : every(f, ms))) as any;
+window.setTimeout = ((f: any, ms?: number, ...a: any[]) => { if (typeof f !== 'function') return later(f, ms); f = guard(f); const id: number = later(() => { if (timersHeld) due.set(id, () => f(...a)); else f(...a); }, ms); return id; }) as any;
+window.setInterval = ((f: any, ms?: number, ...a: any[]) => (typeof f === 'function' ? every(guard(() => { if (!timersHeld) f(...a); }), ms) : every(f, ms))) as any;
 window.clearTimeout = ((id: number) => { due.delete(id); forget(id); }) as any;
 function holdTimers(v: boolean): void { timersHeld = v; if (!v) { const list = [...due.values()]; due.clear(); for (const f of list) later(f, 0); } }
 
@@ -81,6 +81,10 @@ function format(args: any[]): string {
 /** Drops the bridge's own frames. What is left points at the page's code. */
 const trace = (s = '') => s.split('\n').filter((l) => /:\d+:\d+/.test(l) && !new RegExp(`(srcdoc|blob:[^)]*):${cfg.line}:`).test(l)).slice(0, 12).map((l) => l.trim().replace(/data:text\/javascript[^:)]*/g, 'module')).join('\n');
 
+// Safari throws here, on every frame of a game that looks for controllers, instead of saying there are none.
+const pads = navigator.getGamepads?.bind(navigator);
+if (pads) navigator.getGamepads = () => { try { return pads(); } catch { return []; } };
+
 let budget = 400;
 every(() => { if (budget <= 0) post({ t: 'log', level: 'warn', text: 'The page is logging too fast. Some messages were left out.', stack: '' }); budget = 400; }, 1000);
 for (const [k, level] of [['log', 'log'], ['info', 'log'], ['debug', 'log'], ['warn', 'warn'], ['error', 'error'], ['trace', 'log'], ['table', 'log'], ['dir', 'log']] as const) {
@@ -95,12 +99,22 @@ for (const [k, level] of [['log', 'log'], ['info', 'log'], ['debug', 'log'], ['w
 console.assert = (ok: any, ...a: any[]) => { if (!ok) console.error('Assertion failed:', ...a); };
 console.clear = () => { real.clear(); post({ t: 'clear' }); };
 
+/**
+ * Safari hides what went wrong in a script of a sandboxed page: listeners only hear "Script error.".
+ * So code called from here is watched directly, and its error reported before Safari gets to see it.
+ */
+let told: unknown = null;
+const fail = (e: any): void => { told = e; post({ t: 'log', level: 'error', text: e instanceof Error ? `${e.name}: ${e.message}` : show(e), stack: trace(e?.stack) }); };
+function guard<A extends any[]>(f: (...a: A) => any): (...a: A) => any { return function (this: any, ...a: A) { try { return f.apply(this, a); } catch (e) { fail(e); throw e; } }; }
+
 addEventListener('error', (e: any) => {
+  // Already reported, in full.
+  if (told && (e.error === told || /^Script error/.test(e.message ?? ''))) { told = null; return; }
   // Browsers report this when a page resizes something while handling a resize. Nothing is wrong.
   if (/^ResizeObserver loop/.test(e.message ?? '')) { e.stopImmediatePropagation(); return; }
   const el = e.target as any;
   if (el && el !== window && (el.src || el.href)) { const u = el.src || el.href; post({ t: 'log', level: 'error', text: `Couldn't load ${el.tagName.toLowerCase()} ${u.startsWith('data:') ? '(embedded)' : u}`, stack: '' }); return; }
-  post({ t: 'log', level: 'error', text: e.message || 'Script error', stack: trace(e.error?.stack) || (e.lineno ? `at about:srcdoc:${e.lineno}:${e.colno}` : '') });
+  post({ t: 'log', level: 'error', text: /^Script error/.test(e.message || 'Script error') ? 'A script failed, but this browser hides why. Chrome shows the full message.' : e.message, stack: trace(e.error?.stack) || (e.lineno ? `at about:srcdoc:${e.lineno}:${e.colno}` : '') });
 }, true);
 addEventListener('unhandledrejection', (e) => { const r: any = e.reason; post({ t: 'log', level: 'error', text: `Unhandled promise rejection: ${r instanceof Error ? `${r.name}: ${r.message}` : show(r)}`, stack: trace(r?.stack) }); });
 
@@ -124,7 +138,7 @@ const raf0 = window.requestAnimationFrame.bind(window), caf0 = window.cancelAnim
 /** Browsers give no frames to a page that sits behind another tab of the editor. A timer steps in. */
 const spare = new Map<number, number>();
 const caf = (id: number): void => { forget(spare.get(id)!); spare.delete(id); caf0(id); };
-const raf = (f: FrameRequestCallback): number => { const id: number = raf0((t) => { caf(id); f(t); }), wait = () => { if (document.hidden && cfg.mode === 'play') { spare.set(id, later(wait, 500)); return; } caf(id); f(now0()); }; spare.set(id, later(wait, cfg.mode === 'play' ? 45 : 90)); return id; };
+const raf = (g: FrameRequestCallback): number => { const f = guard(g); const id: number = raf0((t) => { caf(id); f(t); }), wait = () => { if (document.hidden && cfg.mode === 'play') { spare.set(id, later(wait, 500)); return; } caf(id); f(now0()); }; spare.set(id, later(wait, cfg.mode === 'play' ? 45 : 90)); return id; };
 let paused = false, offset = 0, pausedAt = 0, waiting = new Map<number, FrameRequestCallback>(), ids = 1, frames = 0, spent = 0, lastStat = now0();
 performance.now = () => (paused ? pausedAt : now0()) - offset;
 if (cfg.mode === 'preview') { const date0 = Date.now, t0 = date0() - now0(); Date.now = () => (paused ? Math.round(t0 + pausedAt) : date0()); for (const k of ['alert', 'print'] as const) (window as any)[k] = () => {}; }

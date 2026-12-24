@@ -15,7 +15,7 @@ Claude Code is good at making 3D pages and bad at guessing where you wanted the 
 
 Drop a file, a folder or a ZIP on the editor, paste from the clipboard, or add `?src=` and an address to the link. In Chrome and Edge, Save writes straight back to the file. Other browsers download it.
 
-Export as HTML, as a standalone HTML that works offline, as a ZIP for a web host, or as a `.glb` for Unity and Blender.
+Export as HTML, as a standalone HTML that works offline, as a ZIP for a web host, or as a `.glb` of the models, materials and lights for Blender, or for Unity with its glTFast package.
 
 ## The Claude skill
 

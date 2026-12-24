@@ -102,7 +102,8 @@ export class InputSystem {
   getMouseButtonUp(b: number): boolean { return this.released.has('mouse' + this.btn(b)); }
   private btn(b: number) { return b === 1 ? 2 : b === 2 ? 1 : b; }
 
-  private pads() { return typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) as Gamepad[] : []; }
+  /** Safari throws when the page is inside a frame that may not use controllers. Then there are none. */
+  private pads(): Gamepad[] { try { return [...(navigator.getGamepads?.() ?? [])].filter(Boolean) as Gamepad[]; } catch { return []; } }
 
   getAxisRaw(name: string): number {
     const n = name.toLowerCase();
